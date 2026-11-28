@@ -51,3 +51,21 @@ test('aircraft exit does not introduce an alternate walking camera or change its
  assert.match(camera,/const forwardLook=player\.vehicle\?lerp\(3\.4,1,normalized\):lerp\(7\.0,1\.6,normalized\)/);
  assert.match(camera,/camera\.position\.lerp\(desiredPos,t\);camera\.lookAt\(look\)/);
 });
+
+test('native walking camera keeps the original look ray even when a slow frame rotates by ninety or one hundred eighty degrees',()=>{
+ const source=read('27-npc-enemies-combat-camera-action.js'),a=source.indexOf('  function easeWalkingCameraOrbit('),b=source.indexOf('  function updateCamera(',a);assert(a>=0&&b>a);
+ const ctx=vm.createContext({lerp:(a,b,t)=>a+(b-a)*t});vm.runInContext(source.slice(a,b),ctx);
+ const actor={x:100,y:0,z:-50},position=(x,y,z)=>({x,y,z,set(x,y,z){Object.assign(this,{x,y,z});},copy(p){this.set(p.x,p.y,p.z);}}),t=1-Math.exp(-7.5/60);
+ for(const angle of [Math.PI/2,Math.PI,Math.PI*1.5]){
+   const desired={x:actor.x-12*Math.sin(angle),y:6,z:actor.z+12*Math.cos(angle)};
+   const old=position(actor.x,6,actor.z+12);
+   const legacy={x:old.x+(desired.x-old.x)*t,z:old.z+(desired.z-old.z)*t};
+   const lateral=p=>Math.abs((p.x-actor.x)*Math.cos(angle)+(p.z-actor.z)*Math.sin(angle));
+   if(Math.abs(Math.sin(angle))>.9)assert(lateral(legacy)>10,'old interpolation really leaves the requested orbit');
+   ctx.easeWalkingCameraOrbit(old,desired,actor,t);
+   assert(lateral(old)<1e-9);assert(Math.hypot(old.x-actor.x,old.z-actor.z)<=12+1e-9);
+ }
+ const p=position(100,9,-38),near={x:100,y:4,z:-47};
+ ctx.easeWalkingCameraOrbit(p,near,actor,.1);assert.equal(p.z,-47,'obstacle radius must not be exceeded');
+ ctx.easeWalkingCameraOrbit(p,{x:105,y:7,z:-50},actor,1);assert.equal(p.x,105);assert.equal(p.y,7);assert.equal(p.z,-50);
+});

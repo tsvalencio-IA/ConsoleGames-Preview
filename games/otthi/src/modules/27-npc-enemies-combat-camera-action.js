@@ -288,10 +288,22 @@
     renderer.clippingPlanes=h?[new THREE.Plane(new THREE.Vector3(1,0,0),-h.x+h.w/2+.18),new THREE.Plane(new THREE.Vector3(-1,0,0),h.x+h.w/2+.18),new THREE.Plane(new THREE.Vector3(0,0,1),-h.z+h.d/2+.18),new THREE.Plane(new THREE.Vector3(0,0,-1),h.z+h.d/2+.18),new THREE.Plane(new THREE.Vector3(0,-1,0),3.05)]:[];
   }
   let cameraFollowSnap=false;
+  // Keep the approved walking orbit and look-ahead. Interpolate radius and
+  // height, not a chord between two different azimuths. The old Cartesian
+  // interpolation paired a lagging camera with a new look direction, which
+  // can push the avatar outside a narrow portrait viewport on slow frames.
+  function easeWalkingCameraOrbit(position,desired,actor,t){
+    const dx=desired.x-actor.x,dz=desired.z-actor.z,radius=Math.hypot(dx,dz);
+    if(t>=1||radius<.001){position.copy(desired);return;}
+    const oldRadius=Math.hypot(position.x-actor.x,position.z-actor.z);
+    // The native geometry pass owns the maximum unobstructed camera radius.
+    const r=Math.min(radius,lerp(oldRadius,radius,t)),y=lerp(position.y,desired.y,t);
+    position.set(actor.x+dx/radius*r,y,actor.z+dz/radius*r);
+  }
   function updateCamera(dt){
     updateInteriorClipping();if(typeof syncWorldFlightHorizon==='function')syncWorldFlightHorizon();
     if(typeof otGames!=='undefined'&&otGames.active){otGamesCamera(dt);return;}
-    let desiredPos,look;
+    let desiredPos,look,walkingOrbit=false;
     const workshopView=world.workshopInspectionCamera,lift=world.workshopLift;if(workshopView?.active&&lift?.vehicleId){const ground=groundHeightAt(lift.x,lift.z),pitch=clamp(cameraPitch,-.55,1.35),normalized=(pitch+.55)/1.9,dist=clamp(6.2+cameraZoom,3.4,13.5),height=lerp(.48,7.35,normalized),focusY=ground+Number(lift.height||0)+.82;desiredPos=new THREE.Vector3(lift.x-Math.sin(cameraYaw)*dist,ground+height,lift.z+Math.cos(cameraYaw)*dist);look=new THREE.Vector3(lift.x,focusY,lift.z);camera.fov=lerp(60,48,normalized);}
     const familyFrame=!desiredPos?window.OTTHI_FAMILY?.cameraFrame?.():null;if(familyFrame){desiredPos=familyFrame.position;look=familyFrame.look;camera.fov=familyFrame.fov;camera.position.copy(desiredPos);}
     const sportFrame=!desiredPos?window.OTTHI_SPORTS_V705?.cameraFrame?.():null;if(sportFrame){desiredPos=sportFrame.position;look=sportFrame.look;camera.fov=Number(sportFrame.fov||56);}
@@ -315,6 +327,7 @@
       const h=currentHouse;const portrait=(perf.viewLandscape===undefined?innerHeight>innerWidth:!perf.viewLandscape);const orbit=clamp(cameraYaw,-1.18,1.18);const dist=clamp((portrait?8.2:7.2)+cameraZoom,5.2,12.5);const height=clamp((portrait?5.6:4.6)+cameraPitch*2.4+cameraZoom*.18,3.8,8.8);
       const cx=lerp(h.x,player.x,.20),cz=lerp(h.z,player.z,.20);desiredPos=new THREE.Vector3(cx-Math.sin(orbit)*dist,player.y+height,cz+Math.cos(orbit)*dist);look=new THREE.Vector3(cx,player.y+.75,cz);camera.fov=portrait?58:56;
     }else if(!desiredPos){
+      walkingOrbit=!player.vehicle&&!player.boating&&!player.transit.mode&&!currentHouse&&!rioMap.indoors&&!characterActivities.session&&!window.__OTTHI_DECOR_PREVIEW;
       const portrait=(perf.viewLandscape===undefined?innerHeight>innerWidth:!perf.viewLandscape);const speed=Math.hypot(player.vx,player.vz);
       if((player.vehicle||player.boating)&&!input.cameraDrag){const heading=player.vehicle?player.car.heading:player.boat.heading;cameraYaw=lerpAngle(cameraYaw,Math.PI-heading,Math.min(1,dt*3.2));}
       const speedKick=clamp(Math.abs(player.vehicle?player.car.speed:speed)/9,0,1.6),pitch=clamp(cameraPitch,-.55,1.35);
@@ -328,7 +341,9 @@
     const compactCamera=typeof rioCompactWorld==='function'&&rioCompactWorld()&&!currentHouse&&!workshopView?.active&&
       !player.transit.mode&&!fishingVisual?.active&&!familyFrame;
     if(typeof inRioMap==='function'&&inRioMap()||compactCamera)rioAdjustCamera(desiredPos,look);
-    const t=cameraFollowSnap?1:1-Math.exp(-dt*7.5);cameraFollowSnap=false;camera.position.lerp(desiredPos,t);camera.lookAt(look);camera.updateProjectionMatrix();
+    const t=cameraFollowSnap?1:1-Math.exp(-dt*7.5);cameraFollowSnap=false;
+    if(walkingOrbit)easeWalkingCameraOrbit(camera.position,desiredPos,player,t);
+    else camera.position.lerp(desiredPos,t);camera.lookAt(look);camera.updateProjectionMatrix();
   }
 
   function nearestInteractable(){
