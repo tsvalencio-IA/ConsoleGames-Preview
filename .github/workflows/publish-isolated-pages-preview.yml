@@ -21,7 +21,7 @@ jobs:
   build-and-deploy:
     if: github.repository == 'tsvalencio-IA/ConsoleGames-Preview'
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 100
     environment:
       name: github-pages
       url: ${{ steps.pages.outputs.base_url }}
@@ -62,18 +62,49 @@ jobs:
         run: |
           set -euo pipefail
           git fetch origin refs/heads/fix/otthi-visual-recovery-20261126
-          git merge-base --is-ancestor b9ec17ad03c2a3170bb61859d6209f4549ec4c9c FETCH_HEAD
-          git worktree add --detach "$RUNNER_TEMP/otthi-54" b9ec17ad03c2a3170bb61859d6209f4549ec4c9c
+          git merge-base --is-ancestor 60d656eb5fbedb63ac4ab06cba7cdaf43ed540a6 FETCH_HEAD
+          git worktree add --detach "$RUNNER_TEMP/otthi-54" 60d656eb5fbedb63ac4ab06cba7cdaf43ed540a6
           # Gate publication on the exact aircraft-exit regression using the compiled candidate.
           (
             cd "$RUNNER_TEMP/otthi-54"
             ln -s "$GITHUB_WORKSPACE/node_modules" node_modules
             python3 games/otthi/tools/build_project.py
+            git diff --exit-code -- games/otthi
+            node --test tests/*.test.mjs
             OT_ROOF_RESULT="$GITHUB_WORKSPACE/test-results/world-terminal-roof-original-camera" node tests/world-terminal-roof-browser.mjs
             OT_STREET_CAMERA_RESULT="$GITHUB_WORKSPACE/test-results/world-phone-aircraft-camera" node tests/world-phone-aircraft-camera-browser.mjs
+            OT_JET_RESULT="$GITHUB_WORKSPACE/test-results/world-jet-ski-rider" node tests/world-jet-ski-rider-browser.mjs
           )
           python3 tools/append-otthi-playtest.py "$RUNNER_TEMP/otthi-54" _pages_preview
           node tests/pages-candidate-54-browser.mjs
+
+      - name: Require complete candidate regression and endurance evidence
+        uses: actions/github-script@v8
+        with:
+          script: |
+            const {owner, repo} = context.repo;
+            const required = [
+              [46188661515, 'ecc98669891b1ecca89efcc247b37c611d6740fd', 'continuity, street helicopter, jet ski'],
+              [46188661542, 'ecc98669891b1ecca89efcc247b37c611d6740fd', 'all seven mobile games'],
+              [46188661581, 'ecc98669891b1ecca89efcc247b37c611d6740fd', 'front camera and modes'],
+              [46188661557, 'ecc98669891b1ecca89efcc247b37c611d6740fd', 'native gameplay'],
+              [46188829925, '60d656eb5fbedb63ac4ab06cba7cdaf43ed540a6', 'compiled candidate visual, performance, housing, services and endurance']
+            ];
+            // These are the explicitly pinned validation runs for the exact
+            // source and compiled candidate; never accept a different revision.
+            const pause = ms => new Promise(resolve => setTimeout(resolve, ms));
+            for (let attempt = 0; attempt < 140; attempt++) {
+              let complete = true;
+              for (const [run_id, sha, label] of required) {
+                const {data:r} = await github.rest.actions.getWorkflowRun({owner, repo, run_id});
+                if (r.head_sha !== sha) throw new Error('Unexpected tested revision: ' + label);
+                if (r.status === 'completed' && r.conclusion !== 'success') throw new Error('Publication blocked: ' + label + ' -> ' + r.conclusion);
+                if (r.status !== 'completed') complete = false;
+              }
+              if (complete) { core.info('Every pinned regression and endurance workflow passed.'); return; }
+              await pause(30000);
+            }
+            throw new Error('Publication blocked: validation did not finish.');
 
       - name: Configure Pages
         id: pages
@@ -148,4 +179,5 @@ jobs:
             test-results/pages-candidate-54-published/
             test-results/world-terminal-roof-original-camera/
             test-results/world-phone-aircraft-camera/
+            test-results/world-jet-ski-rider/
           if-no-files-found: ignore
