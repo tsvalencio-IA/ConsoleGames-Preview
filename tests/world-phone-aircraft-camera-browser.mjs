@@ -22,6 +22,7 @@ const hook=`
     }
    }throw Error('No unoccupied road fixture for native phone delivery');
   },
+  streetCaller:id=>{const c=airOperations.fleet.data.craft[id];for(const [aId,bId]of NAV_BASE_EDGES){const a=NAV_BASE_NODES[aId],b=NAV_BASE_NODES[bId],len=Math.hypot(b.x-a.x,b.z-a.z);if(len<45)continue;const dx=(b.x-a.x)/len,dz=(b.z-a.z)/len;for(const side of[7,-7,10,-10]){const p={x:a.x+dx*len*.55+dz*side,z:a.z+dz*len*.55-dx*side};if(Math.hypot(p.x-c.x,p.z-c.z)<80||waterAt(p.x,p.z)||positionBlockedForPlayer(p.x,p.z,.5,{ignoreTraffic:true}))continue;const target=phoneAirDestination(id,p);if(!target||Math.hypot(target.x-c.x,target.z-c.z)<60)continue;OTTHOS_TEST_API.teleport(p.x,p.z);return{player:p,target};}}throw Error('No safe street delivery away from airport');},
   advance:frames=>__CITY_QA.simulate(frames),
   snapshot:()=>({phone:OT_WORLD_PHONE.diagnostics(),coins:state.profile.coins,passiveGifts:phoneQaGifts.slice(),owned:[...state.vehicles.owned],damage:{...state.vehicles.partDurability},vehicle:worldPhone.job?{id:worldPhone.job.id,x:worldPhone.job.vehicle.group.position.x,z:worldPhone.job.vehicle.group.position.z,occupied:worldPhone.job.vehicle.occupied}:null}),
   prepareAir:(mode='helicopter')=>{airEnsure();const id=mode==='plane'?Object.values(airOperations.fleet.data.craft).find(c=>airOperations.fleet.spec(c.id)?.mode==='plane'&&c.status==='parked')?.id:'heli-rescue',c=airOperations.fleet.data.craft[id];if(!c)throw Error('No native helicopter');state.vehicles.aircraft||={};state.vehicles.aircraft[id]={x:c.x,z:c.z,yaw:c.yaw};return{id,from:{x:c.x,z:c.z}};},
@@ -43,12 +44,13 @@ try{
  const touch=await touchSession(context,page);
  await page.goto(server.origin+'/games/otthi/?map=rio-preto');await page.locator('#playBtn').click();
  await page.waitForFunction(()=>__CITY_QA?.cap(6)&&OTTHOS_TEST_API.getGame().running&&document.getElementById('modal').hidden,null,{timeout:120000});
- report.caller=await page.evaluate(()=>__PHONE_QA.prepare());
+ await page.waitForFunction(()=>OT_WORLD_AIR_OPERATIONS.diagnostics().ready&&!!OT_WORLD_AIR_OPERATIONS.diagnostics().fleet?.craft['heli-rescue'],null,{timeout:120000});
  const air=await page.evaluate(()=>__PHONE_QA.prepareAir());
+ report.caller=await page.evaluate(id=>__PHONE_QA.streetCaller(id),air.id);
  await page.locator('#quickToggleBtn').click();await page.locator('#worldPhoneBtn').click();await page.locator('[data-phone-air="'+air.id+'"]').click();
  await page.waitForFunction(id=>OT_WORLD_AIR_OPERATIONS.diagnostics().fleet.craft[id].status==='delivery',air.id);
  for(let i=0;i<90;i++){if(await page.evaluate(id=>__PHONE_QA.air(id).craft.status==='parked',air.id))break;await page.evaluate(()=>__PHONE_QA.advance(120));}
- report.delivered=await page.evaluate(id=>__PHONE_QA.air(id),air.id);assert.equal(report.delivered.craft.status,'parked');
+ report.delivered=await page.evaluate(id=>__PHONE_QA.air(id),air.id);assert.equal(report.delivered.craft.status,'parked');assert(Math.hypot(report.delivered.craft.x-air.from.x,report.delivered.craft.z-air.from.z)>60,'actual delivery must be away from the airport');
  report.approach=await page.evaluate(id=>__PHONE_QA.approach(id),air.id);
  await page.waitForFunction(id=>OTTHOS_TEST_API.getContext()?.id==='board-aircraft-'+id,air.id);
  const read=()=>page.evaluate(()=>__PHONE_QA.camera()),surface=page.locator('#stage canvas').first();

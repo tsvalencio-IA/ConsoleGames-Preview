@@ -2,7 +2,7 @@ name: OTThi - Compilar candidata e verificar continuidade
 on:
   push:
     branches: ['fix/otthi-visual-recovery-20261126']
-    paths: ['.github/workflows/otthi-candidate-continuity.yml', 'games/otthi/src/modules/**', 'tests/world-responder-stage-transaction.test.mjs']
+    paths: ['.github/workflows/otthi-candidate-continuity.yml', 'games/otthi/src/modules/**', 'tests/world-responder-stage-transaction.test.mjs', 'tests/world-phone-aircraft-camera-browser.mjs', 'tests/world-jet-ski-rider-browser.mjs']
   workflow_dispatch:
 permissions:
   contents: write
@@ -52,11 +52,19 @@ jobs:
       - name: Jornada e interacao no jogo real
         if: ${{ !cancelled() && steps.browser.outcome == 'success' }}
         run: node tests/world-candidate-smoke-browser.mjs
+      - name: Helicoptero de resgate entregue na rua
+        if: ${{ !cancelled() && steps.browser.outcome == 'success' }}
+        run: node tests/world-phone-aircraft-camera-browser.mjs
+      - name: Jet skis de Guaruja e Santos
+        if: ${{ !cancelled() && steps.browser.outcome == 'success' }}
+        run: node tests/world-jet-ski-rider-browser.mjs
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: otthi-continuity-evidence
           path: |
-            test-results/world-metro-itinerary/
+            test-results/metro-itinerary/
             test-results/world-candidate-smoke/
+            test-results/world-phone-aircraft-camera/
+            test-results/world-jet-ski-rider/
           if-no-files-found: ignore

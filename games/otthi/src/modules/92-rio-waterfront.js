@@ -111,7 +111,7 @@
     campaignBox(root,campaignMaterial(0x29465a),0,-.12,-.88,.055,.25,.27);return root;
   }
   function rioMakeJetSki(){
-    const root=new THREE.Group();root.name='RIO_JET_SKI';
+    const root=new THREE.Group();root.name='RIO_JET_SKI';root.userData.jetSkiContacts=JET_SKI_CONTACTS;
     const white=campaignMaterial(0xe9eeeb,.3),blue=campaignMaterial(0x1389be,.32),dark=campaignMaterial(0x20333d,.2),metal=campaignMaterial(0xa0b0b5,.45);
     const stations=[[-1.56,.37,.06,.28],[-1.27,.59,-.13,.35],[-.42,.63,-.19,.39],[.55,.56,-.13,.44],[1.22,.35,.03,.51],[1.57,.025,.22,.55]];
     root.add(new THREE.Mesh(seaCraftHullGeometry(stations,false),white));

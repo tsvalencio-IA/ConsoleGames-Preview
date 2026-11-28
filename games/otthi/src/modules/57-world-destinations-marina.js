@@ -68,7 +68,7 @@
     group.userData.lakeParts??=group.children.slice();if(group.userData.seaModel){otGamesDisposeGroup(group.userData.seaModel);group.userData.seaModel=null;}
     for(const part of group.userData.lakeParts)part.visible=!model;
     if(model){group.add(model);group.userData.seaModel=model;}
-    group.position.y=model?-.08:-.68;group.userData.craftKey=key;
+    group.position.y=model?.name==='RIO_JET_SKI'?.10-.74:model?-.08:-.68;group.userData.craftKey=key;
   }
   const marinaGroundHeight=groundHeightAt;
   groundHeightAt=function(x,z){if(!inRioMap()&&x>=MARINA_DOCK.minX&&x<=MARINA_DOCK.maxX&&z>=499&&z<=549)return .48;const original=marinaGroundHeight(x,z),portHeight=!inRioMap()?regionalPortSurface(x,z):null;return portHeight===null?original:Math.max(original,portHeight);};
