@@ -46,7 +46,7 @@ jobs:
             test-results/render-stability/
             test-results/world-airport/
             test-results/world-terminal-roof/
-            test-results/world-metro-itinerary/
+            test-results/metro-itinerary/
   desempenho:
     runs-on: ubuntu-24.04
     timeout-minutes: 30
