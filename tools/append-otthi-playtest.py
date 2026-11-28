@@ -12,7 +12,7 @@ import sys
 
 root = Path(sys.argv[1]).resolve()
 stable = Path(sys.argv[2]).resolve()
-expected = 'a314295dc4199f3b6e06830806e9521710db2ccf'
+expected = 'b9ec17ad03c2a3170bb61859d6209f4549ec4c9c'
 assert os.environ.get('GITHUB_REPOSITORY') == 'tsvalencio-IA/ConsoleGames-Preview'
 assert subprocess.check_output(['git','rev-parse','HEAD'], cwd=root,text=True).strip() == expected
 assert json.loads((stable/'preview-release.json').read_text())['build'] == '705.28.53-camera-multiplayer'

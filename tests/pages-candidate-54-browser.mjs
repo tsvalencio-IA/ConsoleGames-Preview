@@ -6,7 +6,7 @@ import path from 'node:path';
 import {chromium} from 'playwright';
 import {browserNetwork,browserContextNetwork} from './helpers/browser-network.mjs';
 const mount='/ConsoleGames-Preview/';
-const candidate='a314295dc4199f3b6e06830806e9521710db2ccf';
+const candidate='b9ec17ad03c2a3170bb61859d6209f4549ec4c9c';
 const dir=path.resolve('_pages_preview'),out=process.env.OT_PLAYTEST_OUT||'test-results/pages-candidate-54';
 await mkdir(out,{recursive:true});
 const types={'.html':'text/html; charset=utf-8','.js':'text/javascript','.mjs':'text/javascript','.css':'text/css','.json':'application/json','.webmanifest':'application/manifest+json','.png':'image/png','.svg':'image/svg+xml','.wasm':'application/wasm','.jpg':'image/jpeg','.webp':'image/webp','.ogg':'audio/ogg'};
