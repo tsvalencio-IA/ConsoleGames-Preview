@@ -262,7 +262,7 @@
       "startLine": 4767,
       "endLine": 4928,
       "description": "Sociedade NPC, inimigos, combate, câmera, contexto, ação e necessidades",
-      "sha256Body": "1471f754c62ba8f896917a0e4c25862f6d5e6f734ced16a4b018c5002d10ae32"
+      "sha256Body": "381b56a418ad341b785efe9e18289fbb5f3ac317620b6f06cf727882668457de"
     },
     {
       "file": "src/modules/28b-multiplayer-core-v2.js",
@@ -290,7 +290,7 @@
       "startLine": 5124,
       "endLine": 5238,
       "description": "Loop principal, controles, gamepad e início do jogo",
-      "sha256Body": "0b42c128511c712687082485a135fb37d5236ebc6e94c2c994b470a1133ca749"
+      "sha256Body": "77149ac89ad7863e589c6aba8650eaf525693ca85c17c2aea03539c10f549052"
     },
     {
       "file": "src/modules/30-pause-tests-public-api-bootstrap.js",

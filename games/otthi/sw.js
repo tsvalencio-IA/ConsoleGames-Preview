@@ -1,4 +1,4 @@
-const REVISION = 'e4a169dd447af8ca';
+const REVISION = '379ffd0a95ea7409';
 const CACHE = `otthi-v70678-${REVISION}`;
 const CACHE_PREFIXES = ['otthi-','otthi-game-web-','otthos-life-world-main-'];
 const CACHE_SCOPE = new URL(self.registration.scope);
