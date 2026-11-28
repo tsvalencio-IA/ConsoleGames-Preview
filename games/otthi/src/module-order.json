@@ -497,7 +497,7 @@
     },
     {
       "file": "src/modules/52-neighborhood-riders.js",
-      "sha256Body": "fd08496f103c2b58cd6a315a443e0972f12a671ce0a041e42edd6b1ba18dbaec",
+      "sha256Body": "245785685378b944ed1867232fb49aa92dc9e0dc4602567eef6bc4d4f7ab881b",
       "startLine": 0,
       "endLine": 0
     },
@@ -534,7 +534,7 @@
       "startLine": 0,
       "endLine": 0,
       "description": "Destinos acessíveis, marina com lanchas pilotáveis e neve visível",
-      "sha256Body": "3d8d1a91dc0f5815295a4572e9b57aec349b938e476a3fa5542b94c6358d0fb1"
+      "sha256Body": "13830e8d5bdaa30db41a7c980f8aa9c64cb5919a5ed3f13a92a98ed1144bca80"
     },
     {
       "file": "src/modules/58-character-activities.js",
@@ -699,7 +699,7 @@
     },
     {
       "file": "src/modules/92-rio-waterfront.js",
-      "sha256Body": "e0a2a68acfbf2a86b904f8e68cfed52d14b465196c855b1c4c3148af2fd9b7e0"
+      "sha256Body": "905097727f0f4b005f020c570fdc269101f4e9c5a82c76720cac535d9dcacfbe"
     },
     {
       "file": "src/modules/93-rio-city-services.js",

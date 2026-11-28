@@ -15136,6 +15136,103 @@ function precompile(T,renderer,scene,camera,timings){
   updateFamilyPlayableVisuals=function(){neighborhoodPreviousFamilyVisuals();updateMotorcycleRiders();};
   window.OTTHI_MOTORCYCLE_RIDER={diagnostics:()=>{const r=neighborhoodRider.local;return{active:!!r,model:r?.model||'',scale:r?.avatar.scale.x||0,visible:!!r?.host.visible&&!!r?.host.parent&&!!r?.avatar.visible,theme:r?.avatar.userData.toyTheme||'',meshes:r?(()=>{let n=0;r.avatar.traverse(o=>{if(o.isMesh)n++;});return n;})():0,position:r?.host.getWorldPosition(new THREE.Vector3()).toArray()||null,walkingAvatarVisible:playerModel?.visible!==false};}};
 
+// The jet ski uses the same approved avatar renderer as the motorcycle,
+// but its saddle, grips and footboards belong to the existing hull model.
+const jetSkiPilot={local:null};
+const JET_SKI_CONTACTS={pelvis:[0,.81,-.02],grips:[[ -.30,1.065,.57],[.30,1.065,.57]],feet:[[-.39,.46,-.34],[.39,.46,-.34]]};
+function jetSkiModel(group){return group?.name==='RIO_JET_SKI'?group:group?.userData?.seaModel?.name==='RIO_JET_SKI'?group.userData.seaModel:null;}
+function jetSkiAimJoint(bone,axis,target){
+  if(!bone?.parent||axis.lengthSq()<1e-9)return;
+  bone.parent.updateWorldMatrix(true,false);
+  const dir=bone.parent.worldToLocal(target.clone()).sub(bone.position);
+  if(dir.lengthSq()>1e-9)bone.quaternion.setFromUnitVectors(axis.clone().normalize(),dir.normalize());
+  bone.updateWorldMatrix(false,true);
+}
+function jetSkiSolveLimb(upper,lower,end,target,pole,boat){
+  if(!upper||!lower||!end)return;
+  upper.updateWorldMatrix(true,true);
+  const origin=upper.getWorldPosition(new THREE.Vector3()),delta=target.clone().sub(origin),length=delta.length();
+  if(length<1e-6)return;
+  const l1=lower.getWorldPosition(new THREE.Vector3()).distanceTo(origin),l2=end.getWorldPosition(new THREE.Vector3()).distanceTo(lower.getWorldPosition(new THREE.Vector3()));
+  if(l1<1e-6||l2<1e-6)return;
+  const d=clamp(length,Math.abs(l1-l2)+.0001,l1+l2-.0001),axis=delta.multiplyScalar(1/length);
+  const bend=pole.clone().sub(origin);bend.addScaledVector(axis,-bend.dot(axis));
+  if(bend.lengthSq()<1e-8){bend.set(0,1,0).addScaledVector(axis,-axis.y);if(bend.lengthSq()<1e-8)bend.set(1,0,0);}
+  bend.normalize();
+  const along=(l1*l1+d*d-l2*l2)/(2*d),height=Math.sqrt(Math.max(0,l1*l1-along*along));
+  const joint=origin.clone().addScaledVector(axis,along).addScaledVector(bend,height),tip=origin.clone().addScaledVector(axis,d);
+  jetSkiAimJoint(upper,lower.position,joint);jetSkiAimJoint(lower,end.position,tip);
+  // The wrist and ankle stay aligned to the watercraft, not the tilted torso.
+  end.quaternion.copy(end.parent.getWorldQuaternion(new THREE.Quaternion()).invert().multiply(boat.getWorldQuaternion(new THREE.Quaternion())));
+  end.updateWorldMatrix(false,true);
+}
+function fitJetSkiPilot(host,boat){
+  const avatar=host.userData.avatar,visual=host.userData.familyAvatar,contacts=boat.userData.jetSkiContacts||JET_SKI_CONTACTS;
+  if(!avatar?.parent)return;
+  avatar.visible=true;avatar.rotation.set(0,0,0);
+  const scale=clamp(1.85/neighborhoodAvatarHeight(avatar),.24,1.15);
+  avatar.scale.setScalar(scale);poseMotorcycleAvatar(host,true);
+  const hip=riderHipHeight(avatar,host);
+  const parent=avatar.parent,lean=.72;
+  boat.updateWorldMatrix(true,false);
+  const boatQ=boat.getWorldQuaternion(new THREE.Quaternion()),parentQ=parent.getWorldQuaternion(new THREE.Quaternion());
+  avatar.quaternion.copy(parentQ.invert().multiply(boatQ).multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1,0,0),lean)));
+  const saddle=parent.worldToLocal(boat.localToWorld(new THREE.Vector3(...contacts.pelvis)));
+  avatar.position.copy(saddle).sub(new THREE.Vector3(0,hip*scale,0).applyQuaternion(avatar.quaternion));
+  avatar.updateWorldMatrix(true,true);
+  for(const [index,side]of[-1,1].entries()){
+    const grip=boat.localToWorld(new THREE.Vector3(...contacts.grips[index])),foot=boat.localToWorld(new THREE.Vector3(...contacts.feet[index]));
+    if(visual?.byName){
+      const b=visual.byName;
+      jetSkiSolveLimb(b['shoulder'+side],b['elbow'+side],b['hand'+side],grip,boat.localToWorld(new THREE.Vector3(side*.65,1.15,-.1)),boat);
+      jetSkiSolveLimb(b['hip'+side],b['knee'+side],b['ankle'+side],foot,boat.localToWorld(new THREE.Vector3(side*.65,.85,.2)),boat);
+    }else{
+      const limbs=host.userData.limbs||{},arm=limbs[side<0?'leftArm':'rightArm'],leg=limbs[side<0?'leftLeg':'rightLeg'];
+      jetSkiAimJoint(arm,new THREE.Vector3(0,-1,0),grip);
+      jetSkiAimJoint(leg,new THREE.Vector3(0,-1,0),foot);
+    }
+  }
+}
+function hideDuplicateJetFamilyPilot(uid){
+  if(familyCarry.ride?.owner!==uid)return;
+  const actor=familyWorld.actors[familyCarry.ride.controller];
+  if(actor?.ridePose){actor.group.visible=false;if(actor.label)actor.label.visible=false;}
+}
+function clearJetSkiPilot(){
+  const r=jetSkiPilot.local;if(!r)return;
+  disposeGhostAvatar(r.avatar);r.host.parent?.remove(r.host);jetSkiPilot.local=null;
+  if(!player.vehicle&&!player.boating&&!otGames.active&&playerModel){playerModel.visible=true;if(avatarLayer)avatarLayer.visible=!playerModel.userData.familyAvatar;}
+}
+function updateJetSkiPilots(){
+  const boat=player.boating&&!player.boat.passengerOf&&world.boat?.kind==='jet'?jetSkiModel(world.boat.group):null;
+  if(!boat)clearJetSkiPilot();
+  else{
+    const descriptor=multiplayerAvatarDescriptor(),signature=multiplayerAvatarSignature(descriptor)+'|'+familyWorld.ready;
+    let r=jetSkiPilot.local;
+    if(!r||r.signature!==signature||r.host.parent!==boat){
+      clearJetSkiPilot();
+      const host=new THREE.Group(),avatar=new THREE.Group();host.name='OTTHI_JET_SKI_PILOT';host.userData.avatar=avatar;host.add(avatar);boat.add(host);
+      buildRemoteAvatarVisual(host,descriptor);fitJetSkiPilot(host,boat);r=jetSkiPilot.local={host,avatar,boat,signature,id:world.boat.id};
+    }
+    r.host.visible=true;playerModel.visible=false;if(avatarLayer)avatarLayer.visible=false;hideDuplicateJetFamilyPilot(sharedWorldOwnId());
+  }
+  for(const[uid,ghost]of world.ghosts){
+    const t=ghost.userData.target||{},boat=t.boating&&t.boatRole!=='passenger'?jetSkiModel(ghost.userData.boatVisual):null;
+    if(!boat||!ghost.userData.avatar)continue;
+    const avatar=ghost.userData.avatar,signature=ghost.userData.avatarSignature;
+    if(ghost.userData.jetSkiSignature!==signature){neighborhoodRider.hip.delete(avatar);neighborhoodRider.height.delete(avatar);ghost.userData.jetSkiSignature=signature;}
+    fitJetSkiPilot(ghost,boat);hideDuplicateJetFamilyPilot(uid);
+  }
+}
+const beforeJetSkiVisuals=updateFamilyPlayableVisuals;
+updateFamilyPlayableVisuals=function(){beforeJetSkiVisuals();updateJetSkiPilots();};
+window.OTTHI_JET_SKI_RIDER={diagnostics:()=>{
+  const r=jetSkiPilot.local;if(!r)return{active:false,walkingAvatarVisible:playerModel?.visible!==false};
+  const v=r.host.userData.familyAvatar,avatar=r.avatar,boat=r.boat,toHull=b=>boat.worldToLocal(b.getWorldPosition(new THREE.Vector3())).toArray();
+  const hip=riderHipHeight(avatar,r.host),pelvis=boat.worldToLocal(avatar.localToWorld(new THREE.Vector3(0,hip,0))).toArray();
+  return{active:true,id:r.id,visible:r.host.visible&&avatar.visible,theme:avatar.userData.toyTheme,pelvis,contacts:boat.userData.jetSkiContacts,grips:v?[-1,1].map(s=>toHull(v.byName['hand'+s])):null,feet:v?[-1,1].map(s=>toHull(v.byName['ankle'+s])):null,walkingAvatarVisible:playerModel.visible,duplicateFamily:!!(familyCarry.ride?.owner===sharedWorldOwnId()&&familyWorld.actors[familyCarry.ride.controller]?.group.visible)};
+}};
+
   // ===== MODULE: 53-neighborhood-dealerships.js =====
   const OTTHI_DEALERS=Object.freeze([
     Object.freeze({id:'dealer-cars',title:'OT Carros',icon:'🚗',category:'cars',x:-345,z:11,w:60,d:36,entryX:-311,entryZ:11,color:0x226899}),
@@ -15471,7 +15568,7 @@ function precompile(T,renderer,scene,camera,timings){
     group.userData.lakeParts??=group.children.slice();if(group.userData.seaModel){otGamesDisposeGroup(group.userData.seaModel);group.userData.seaModel=null;}
     for(const part of group.userData.lakeParts)part.visible=!model;
     if(model){group.add(model);group.userData.seaModel=model;}
-    group.position.y=model?-.08:-.68;group.userData.craftKey=key;
+    group.position.y=model?.name==='RIO_JET_SKI'?.10-.74:model?-.08:-.68;group.userData.craftKey=key;
   }
   const marinaGroundHeight=groundHeightAt;
   groundHeightAt=function(x,z){if(!inRioMap()&&x>=MARINA_DOCK.minX&&x<=MARINA_DOCK.maxX&&z>=499&&z<=549)return .48;const original=marinaGroundHeight(x,z),portHeight=!inRioMap()?regionalPortSurface(x,z):null;return portHeight===null?original:Math.max(original,portHeight);};
@@ -22807,7 +22904,7 @@ function precompile(T,renderer,scene,camera,timings){
     campaignBox(root,campaignMaterial(0x29465a),0,-.12,-.88,.055,.25,.27);return root;
   }
   function rioMakeJetSki(){
-    const root=new THREE.Group();root.name='RIO_JET_SKI';
+    const root=new THREE.Group();root.name='RIO_JET_SKI';root.userData.jetSkiContacts=JET_SKI_CONTACTS;
     const white=campaignMaterial(0xe9eeeb,.3),blue=campaignMaterial(0x1389be,.32),dark=campaignMaterial(0x20333d,.2),metal=campaignMaterial(0xa0b0b5,.45);
     const stations=[[-1.56,.37,.06,.28],[-1.27,.59,-.13,.35],[-.42,.63,-.19,.39],[.55,.56,-.13,.44],[1.22,.35,.03,.51],[1.57,.025,.22,.55]];
     root.add(new THREE.Mesh(seaCraftHullGeometry(stations,false),white));
