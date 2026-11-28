@@ -29,6 +29,8 @@ const source=fs.readFileSync('games/otthi/app.js','utf8'),end=source.lastIndexOf
 assert(end>0);
 const hook=`
 let qaTrip=0,qaReturn=0,qaMaxJump=0;
+const qaGifts=JSON.parse(sessionStorage.getItem('phone-fuel-observed-gifts')||'[]'),qaSociety=updateNpcSociety;
+updateNpcSociety=function(...args){const before=state.profile.coins,result=qaSociety(...args),delta=state.profile.coins-before;if(delta){if(delta!==8)throw Error('Unexpected native NPC society credit '+delta);qaGifts.push({amount:delta,at:Date.now()});sessionStorage.setItem('phone-fuel-observed-gifts',JSON.stringify(qaGifts));}return result;};
 const qaAdvance=phoneAdvanceJob;
 phoneAdvanceJob=function(job,dt){
   const p={x:job.route.x,z:job.route.z};qaAdvance(job,dt);
@@ -75,7 +77,7 @@ window.__PHONE_FUEL_QA={
   receiveAgain:phoneReceiveParcel,
   snapshot(){
     const job=worldPhone.job,t=job?.fuelTransfer,car=vehicleById('garage-orange');
-    return {coins:state.profile.coins,fuel:rioFuelLevel(car),tankSave:rioMapSave().roadVehicles['garage-orange']?.fuel,
+    return {coins:state.profile.coins,gifts:qaGifts.slice(),fuel:rioFuelLevel(car),tankSave:rioMapSave().roadVehicles['garage-orange']?.fuel,
       orders:OT_WORLD_PHONE_FUEL.diagnostics(),job:OT_WORLD_PHONE.diagnostics(),
       trip:qaTrip,returned:qaReturn,maxJump:qaMaxJump,returning:worldPhone.returning.length,
       vanModel:job?.vehicle.group.userData.brazilModel,driver:job?.driver.group.getWorldPosition(new THREE.Vector3()).toArray(),
@@ -83,6 +85,7 @@ window.__PHONE_FUEL_QA={
   }
 };`;
 const snap=()=>page.evaluate(()=>__PHONE_FUEL_QA.snapshot());
+const netCoins=(after,before)=>after.coins-before.coins-after.gifts.slice(before.gifts.length).reduce((n,g)=>n+g.amount,0);
 const phone=async()=>{
   if(!await page.locator('#quickBar').isVisible())await page.locator('#quickToggleBtn').tap();
   await page.locator('#worldPhoneBtn').tap();
@@ -118,7 +121,7 @@ try{
   await buy(5);
   const dispatched=await snap();
   assert.equal(dispatched.vanModel,'kombi');
-  assert.equal(dispatched.coins,initial.coins-10);
+  assert.equal(netCoins(dispatched,initial),-10);
   assert.equal(dispatched.fuel,0);
   assert.equal(dispatched.orders.orders.at(-1).status,'en-route');
   report.dispatched=dispatched;
@@ -131,7 +134,7 @@ try{
   report.pour=await advanceUntil(s=>s.stream,'O motorista precisa chegar a pé, abrir o galão e começar a transferir.',55,60);
   assert(report.pour.kit&&report.pour.walked>1);
   assert.equal(report.pour.fuel,0);
-  assert.equal(report.pour.coins,dispatched.coins);
+  assert.equal(netCoins(report.pour,dispatched),0);
   await page.evaluate(()=>__PHONE_FUEL_QA.view());
   await page.screenshot({path:out+'/motorista-abastecendo.png'});
   await page.evaluate(()=>OTTHOS_TEST_API.saveNow());
@@ -141,13 +144,13 @@ try{
   assert.equal(report.restored.orders.orders.at(-1).id,dispatched.orders.orders.at(-1).id);
   assert.equal(report.restored.orders.orders.at(-1).fuelService,'waiting');
   assert.equal(report.restored.orders.service,null);
-  assert.equal(report.restored.coins,dispatched.coins);
+  assert.equal(netCoins(report.restored,dispatched),0);
   assert.equal(report.restored.fuel,0);
   await page.evaluate(()=>__PHONE_FUEL_QA.approach());
   await phone();await page.locator('[data-roadside-receive]').tap();
   report.delivered=await advanceUntil(s=>s.orders.orders.at(-1)?.status==='delivered','O abastecimento deve encerrar com recibo.');
   assert.equal(report.delivered.fuel,5);
-  assert.equal(report.delivered.coins,dispatched.coins);
+  assert.equal(netCoins(report.delivered,dispatched),0);
   assert.equal(report.delivered.orders.orders.at(-1).chargedPrice,10);
   assert.equal(await page.evaluate(()=>__PHONE_FUEL_QA.receiveAgain()),false);
   report.returned=await advanceUntil(s=>s.returned>17&&!s.returning&&!s.job.job,'A Kombi precisa dirigir de volta ao posto após o embarque.');
@@ -155,11 +158,11 @@ try{
   await page.evaluate(()=>__PHONE_FUEL_QA.setup());
   const cancelBefore=await snap();
   await buy(4);
-  assert.equal((await snap()).coins,cancelBefore.coins-8);
+  assert.equal(netCoins(await snap(),cancelBefore),-8);
   await openFuel();
   await page.locator('[data-phone-fuel-cancel]').tap();
   report.cancelled=await snap();
-  assert.equal(report.cancelled.coins,cancelBefore.coins);
+  assert.equal(netCoins(report.cancelled,cancelBefore),0);
   assert.equal(report.cancelled.fuel,0);
   assert.equal(report.cancelled.orders.orders.at(-1).status,'cancelled');
   assert.equal(await page.locator('[data-phone-fuel-cancel]').count(),0);

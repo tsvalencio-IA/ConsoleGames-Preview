@@ -70,7 +70,8 @@ try{
    await touch.end(f);check(await read(),'release '+i);
  }
  await page.evaluate(()=>__PHONE_QA.draw());await page.screenshot({path:out+'/portrait-orbit.png'});
- await page.locator('#quickToggleBtn').click();await page.locator('#cameraResetBtn').tap();await page.locator('#quickToggleBtn').click();
+ await page.locator('#quickToggleBtn').click();await page.locator('#cameraResetBtn').tap();await page.locator('#worldMenuClose').tap();
+ await page.waitForFunction(()=>document.getElementById('quickBar').hidden);
  await page.waitForTimeout(150);check(await read(),'reset');
  const joy=page.locator('#joystick'),f=await touch.start(joy,.8,.32),before=await read();
  try{await page.waitForFunction(p=>{const v=OTTHOS_TEST_API.getGame().player;return Math.hypot(v.x-p.x,v.z-p.z)>1;},before.player,{timeout:30000});check(await read(),'walking');}finally{await touch.end(f);}

@@ -326,7 +326,8 @@
   // its existing response job and restarts the search indefinitely.
   function replanIncidentResponderStage(incident,vehicle,job){
     const kind=vehicle.serviceType,previous=incident.staging?.[kind];
-    const alternate=incidentResponderPoint(incident,kind,vehicle,true);
+    const alternate=incidentResponderPoint(incident,kind,vehicle,true,previous);
+    if(!alternate||previous&&Math.hypot(alternate.x-previous.x,alternate.z-previous.z)<.5){if(previous)incident.staging[kind]=previous;return job;}
     const route=incidentResponderRoute(vehicle,alternate),first=route[1];
     const yaw=Number.isFinite(alternate.yaw)?alternate.yaw:Number(vehicle.group.rotation.y||0);
     const clear=!!first&&incidentResponderPoseClear(vehicle,alternate.x,alternate.z,yaw,true)&&incidentResponderTravelClear(vehicle,{x:vehicle.group.position.x,z:vehicle.group.position.z},first,false);
@@ -366,7 +367,7 @@
       }
     }
     world.trafficSnapshot=null;recoverIncidentResponder(job,dt);
-    if(job.blockedFor>6&&job.searchFailed&&job.replanIn<=0){const incident=world.activeIncident;if(incident&&incident.id===vehicle.incidentTargetId){job=replanIncidentResponderStage(incident,vehicle,job);job.replanIn=3;}}
+    if(job.blockedFor>6&&job.searchFailed&&performance.now()>=Number(job.nextStageSearchAt||0)){const incident=world.activeIncident;if(incident&&incident.id===vehicle.incidentTargetId){job=replanIncidentResponderStage(incident,vehicle,job);job.nextStageSearchAt=performance.now()+5000;}}
     vehicle.responseRoute=job.route.points;vehicle.responseIndex=job.route.index;vehicle.group.userData.roadPath=job.route.points;
     return Math.hypot(vehicle.group.position.x-job.target.x,vehicle.group.position.z-job.target.z);
   }
@@ -393,11 +394,13 @@
   }
   function createTrafficIncident(a,b,severity='minor'){if(!a||!b)return null;const x=(a.group.position.x+b.group.position.x)/2,z=(a.group.position.z+b.group.position.z)/2;return createTrafficIncidentAt(x,z,severity,[a,b]);}
   function ensureActiveTrafficIncident(force=false){if(world.activeIncident)return world.activeIncident;if(!force)return null;const site=typeof inRioMap==='function'&&inRioMap()?rioTrainingIncidentPoint():TRAINING_INCIDENT_SITES[world.emergencySeq%TRAINING_INCIDENT_SITES.length];if(!site)return null;const projection=groundServiceRoadProjection(site)?.point||site;return createTrafficIncidentAt(projection.x,projection.z,'minor',[]);}
-  function incidentResponderPoint(incident,kind,vehicle,reselect=false){
+  function incidentResponderPoint(incident,kind,vehicle,reselect=false,exclude=null){
     incident.staging||={};if(reselect)delete incident.staging[kind];if(incident.staging[kind])return incident.staging[kind];const road=groundServiceRoadProjection({x:incident.navX,z:incident.navZ}),a=road?.a,b=road?.b;if(!a||!b)return{x:incident.navX,z:incident.navZ};
     const d=Math.hypot(b.x-a.x,b.z-a.z)||1,fx=(b.x-a.x)/d,fz=(b.z-a.z)/d,yaw=Math.atan2(fx,fz),offset=kind==='police'?9:kind==='paramedic'?17:26;
-    for(const along of[offset,-offset,offset+9,-offset-9])for(const side of[2.5,-2.5,1.35,-1.35,3.3,-3.3]){const p={x:road.point.x+fx*along-fz*side,z:road.point.z+fz*along+fx*side,yaw};if(!pointOnRoad(p.x,p.z,.05))continue;if(!incidentResponderPoseClear(vehicle,p.x,p.z,yaw,true))continue;if(Object.values(incident.staging).some(q=>Math.hypot(q.x-p.x,q.z-p.z)<8))continue;incident.staging[kind]=p;return p;}
-    return{x:incident.navX-fx*offset,z:incident.navZ-fz*offset};
+    for(const along of[offset,-offset,offset+9,-offset-9])for(const side of[2.5,-2.5,1.35,-1.35,3.3,-3.3]){const p={x:road.point.x+fx*along-fz*side,z:road.point.z+fz*along+fx*side,yaw};if(exclude&&Math.hypot(exclude.x-p.x,exclude.z-p.z)<8)continue;if(!pointOnRoad(p.x,p.z,.05))continue;if(!incidentResponderPoseClear(vehicle,p.x,p.z,yaw,true))continue;if(Object.values(incident.staging).some(q=>Math.hypot(q.x-p.x,q.z-p.z)<8))continue;incident.staging[kind]=p;return p;}
+    const fallback={x:incident.navX-fx*offset,z:incident.navZ-fz*offset};
+    if(exclude)return null;
+    incident.staging[kind]=fallback;return fallback;
   }
   function dispatchIncidentResponder(incident,kind,requireClearDeparture=false){
     const job=currentServiceMissionJob();if(job&&serviceKindForJob(job)===kind){incident.playerAssigned[kind]=true;job.emergencyIncidentId=incident.id;job.serviceVehicleArrived=false;job.sceneTaskCompleted=false;reserveMissionServiceVehicle(job,{waypoint:true});return null;}

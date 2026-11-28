@@ -58,6 +58,9 @@ jobs:
       - name: Jet skis de Guaruja e Santos
         if: ${{ !cancelled() && steps.browser.outcome == 'success' }}
         run: node tests/world-jet-ski-rider-browser.mjs
+      - name: Socorro de combustivel e saldo auditado
+        if: ${{ !cancelled() && steps.browser.outcome == 'success' }}
+        run: node tests/world-phone-fuel-browser.mjs
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -67,4 +70,5 @@ jobs:
             test-results/world-candidate-smoke/
             test-results/world-phone-aircraft-camera/
             test-results/world-jet-ski-rider/
+            test-results/phone-fuel/
           if-no-files-found: ignore
