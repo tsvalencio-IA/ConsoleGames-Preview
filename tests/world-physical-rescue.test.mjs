@@ -121,3 +121,24 @@ test('a player-driven response records the player position and its assigned vehi
  f.run("recordPhysicalIncidentArrival(i,'paramedic',null,2,10000)");const arrival=f.context.i.physicalArrivals.paramedic;
  assert.equal(arrival.source,'player');assert.equal(arrival.vehicleId,'my-ambulance');assert.equal(arrival.x,7);assert.equal(arrival.z,8);assert.equal(arrival.afterContingency,false);
 });
+
+
+test('service route is rebuilt for a different destination or an exhausted route',()=>{
+ const f=fixture(),v=f.context.v={group:{position:{x:4,z:0},userData:{}},serviceRoute:[{x:0,z:0},{x:9,z:0}],serviceRouteIndex:1,serviceRouteTarget:'9:0'};
+ let builds=0;f.context.buildRoutePoints=(from,to)=>{builds++;return [from,to];};
+ f.run(section(source,'  function serviceVehicleRoute(','  function moveServiceVehicle('));
+ f.run('serviceVehicleRoute(v,{x:9,z:0})');assert.equal(builds,0);
+ f.run('serviceVehicleRoute(v,{x:14,z:0})');assert.equal(builds,1);assert.equal(v.serviceRoute.at(-1).x,14);
+ v.serviceRouteIndex=2;f.run('serviceVehicleRoute(v,{x:14,z:0})');assert.equal(builds,2);assert.equal(v.serviceRouteIndex,1);
+});
+test('incident release invalidates stale return route without moving the vehicle',()=>{
+ const f=fixture(),v=f.context.v={group:{position:{x:4,z:0}},incidentTargetId:'old',responseRoute:[1],responseIndex:1,responseJob:{},serviceRoute:[{x:90,z:90}],serviceRouteIndex:1,serviceRouteTarget:'90:90'};
+ f.run(section(source,'  function releaseIncidentResponder(','  function retryIncidentResponders('));f.run('releaseIncidentResponder(v)');
+ assert.equal(v.serviceRoute.length,0);assert.equal(v.serviceRouteIndex,0);assert.equal(v.serviceRouteTarget,'');assert.equal(v.responseJob,null);assert.deepEqual(v.group.position,{x:4,z:0});
+});
+test('stage selection reserves an approach, not only a parking footprint',()=>{
+ const f=fixture(),v=f.context.v={serviceType:'firefighter',group:{position:{x:45,z:0},rotation:{y:-Math.PI/2}}},i=f.context.i={navX:0,navZ:0,staging:{police:{x:9,z:2.5},paramedic:{x:17,z:2.5}}};
+ f.context.groundServiceRoadProjection=()=>({a:{x:-100,z:0},b:{x:100,z:0},point:{x:0,z:0}});
+ f.run(section(source,'  function incidentResponderPoint(','  function dispatchIncidentResponder('));
+ const p=f.run('incidentResponderPoint(i,"firefighter",v)');assert(p);assert(Math.abs(p.x-17)>=8||Math.abs(p.z-2.5)>=8);assert(f.run('incidentResponderPoseClear(v,i.staging.firefighter.x,i.staging.firefighter.z,i.staging.firefighter.yaw,true)'));assert(p.z<0||p.x>=35,'must avoid the occupied entry corridor');
+});
