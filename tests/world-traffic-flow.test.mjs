@@ -13,9 +13,9 @@ test('response controller replaces its patrol path before moving along the actua
  v.group.position.set=(x,y,z)=>{v.group.position.x=x;v.group.position.z=z;};
  const path=[{x:0,z:0},{x:0,z:25}];
  c.buildRoutePoints=()=>path;c.incidentResponderDeparture=()=>null;c.compactRoute=p=>p;c.groundHeightAt=()=>0;c.trafficSpeedFactor=()=>1;
- c.incidentResponderPoseClear=()=>true;c.recoverIncidentResponder=()=>false;
+ c.incidentResponderPoseClear=()=>true;c.routeLength=points=>points.slice(1).reduce((sum,p,i)=>sum+Math.hypot(p.x-points[i].x,p.z-points[i].z),0);c.recoverIncidentResponder=()=>false;
  const classSource=phone.slice(phone.indexOf(' class PhoneDriveRoute {'),phone.indexOf('\n // Bounded local A*'));
- vm.runInContext(classSource+'\n'+fn(emergency,'incidentResponderRoute')+'\n'+fn(emergency,'setIncidentResponderRoute')+'\n'+fn(emergency,'moveIncidentResponder'),c);
+ vm.runInContext(classSource+'\n'+fn(emergency,'incidentResponderTravelClear')+'\n'+fn(emergency,'incidentResponderRoute')+'\n'+fn(emergency,'setIncidentResponderRoute')+'\n'+fn(emergency,'moveIncidentResponder'),c);
  c.moveIncidentResponder(v,{x:0,z:25},.1);
  assert(v.group.position.z>0,'vehicle must really move on the new route');
  assert.deepEqual(JSON.parse(JSON.stringify(v.group.userData.roadPath)),path,'old patrol route must not remain');
@@ -29,9 +29,10 @@ test('a vehicle advancing on an outward detour keeps its physical travel allowan
  c.world.activeIncident={id:'detour',serviceElapsedMs:30000};
  c.buildRoutePoints=()=>[{x:0,z:0},{x:0,z:-10},{x:0,z:25}];
  c.incidentResponderDeparture=()=>null;c.compactRoute=path=>path;c.groundHeightAt=()=>0;
- c.trafficSpeedFactor=()=>1;c.incidentResponderPoseClear=()=>true;c.recoverIncidentResponder=()=>false;
+ c.trafficSpeedFactor=()=>1;c.incidentResponderPoseClear=(vehicle,x,z)=>Math.abs(z-5)>.8;c.routeLength=points=>points.slice(1).reduce((sum,p,i)=>sum+Math.hypot(p.x-points[i].x,p.z-points[i].z),0);c.recoverIncidentResponder=()=>false;
  const classSource=phone.slice(phone.indexOf(' class PhoneDriveRoute {'),phone.indexOf('\n // Bounded local A*'));
- vm.runInContext(classSource+'\n'+fn(emergency,'incidentResponderRoute')+'\n'+fn(emergency,'setIncidentResponderRoute')+'\n'+fn(emergency,'moveIncidentResponder'),c);
+ vm.runInContext(classSource+'\n'+fn(emergency,'incidentResponderTravelClear')+'\n'+fn(emergency,'incidentResponderRoute')+'\n'+fn(emergency,'setIncidentResponderRoute')+'\n'+fn(emergency,'moveIncidentResponder'),c);
+ c.setIncidentResponderRoute(v,target,[{x:0,z:0},{x:0,z:-10},{x:10,z:-10},{x:10,z:25},{x:0,z:25}]);
  c.moveIncidentResponder(v,target,.1);
  c.world.activeIncident.serviceElapsedMs=31000;
  c.moveIncidentResponder(v,target,.1);
