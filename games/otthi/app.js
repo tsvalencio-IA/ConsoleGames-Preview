@@ -6908,7 +6908,7 @@
     fire.coopIntensity=clamp(Number(fire.coopIntensity??1)-.28,0,1);toast(`Jato no foco • ${Math.round((1-fire.coopIntensity)*100)}% controlado.`,'good',1300);if(fire.coopIntensity<=.08){const job=state.career?.activeJob;if(job?.id==='firefighter'){job.serviceVehicleArrived=true;job.sceneTaskCompleted=true;}setTimeout(()=>{if(fire.active)extinguishFireIncident(fire,true);},500);}return true;
   }
   function extinguishFireIncident(fire,byPlayer=false){if(!fire?.active)return;fire.active=false;fire.group.visible=false;fire.playerHelping=false;fire.truckHelping=false;state.cityServices.firesExtinguished=(state.cityServices.firesExtinguished||0)+1;if(byPlayer)state.stats.firesHelped=(state.stats.firesHelped||0)+1;for(const truck of world.fireTrucks)if(truck.targetFireId===fire.id){truck.targetFireId='';truck.serviceRoute=[];truck.serviceRouteIndex=0;truck.arrivedAt=0;}if(state.career.activeJob?.id==='firefighter'){state.career.activeJob.completed=true;completeActiveJob();}if(state.waypoint?.id===`fire-${fire.id}`){state.waypoint=null;updateWaypointMarker();updateNavigation(0,true);}addXP(byPlayer?65:20);toast(byPlayer?'Emergência resolvida em equipe!':'Os bombeiros controlaram a ocorrência.','good',2400);saveState(true);}
-  function serviceVehicleRoute(vehicle,target){if(!vehicle.serviceRoute?.length){vehicle.serviceRoute=buildRoutePoints({x:vehicle.group.position.x,z:vehicle.group.position.z},target);vehicle.serviceRouteIndex=1;vehicle.group.userData.roadPath=vehicle.serviceRoute;vehicle.group.userData.roadPathClosed=false;vehicle.group.userData.trafficCorridor=1.05;}return vehicle.serviceRoute;}
+  function serviceVehicleRoute(vehicle,target){const key=Number(target.x)+':'+Number(target.z);if(vehicle.serviceRouteTarget!==key||!vehicle.serviceRoute?.length||vehicle.serviceRouteIndex>=vehicle.serviceRoute.length){vehicle.serviceRouteTarget=key;vehicle.serviceRoute=buildRoutePoints({x:vehicle.group.position.x,z:vehicle.group.position.z},target);vehicle.serviceRouteIndex=1;vehicle.group.userData.roadPath=vehicle.serviceRoute;vehicle.group.userData.roadPathClosed=false;vehicle.group.userData.trafficCorridor=1.05;}return vehicle.serviceRoute;}
   function moveServiceVehicle(vehicle,target,dt){if(performance.now()<Number(vehicle.trafficHoldUntil||0)){vehicle.currentSpeed=0;return Math.hypot(vehicle.group.position.x-target.x,vehicle.group.position.z-target.z);}const route=serviceVehicleRoute(vehicle,target),point=route[vehicle.serviceRouteIndex];if(!point)return Math.hypot(vehicle.group.position.x-target.x,vehicle.group.position.z-target.z);const dx=point.x-vehicle.group.position.x,dz=point.z-vehicle.group.position.z,d=Math.hypot(dx,dz);if(d<.45){vehicle.serviceRouteIndex++;if(vehicle.serviceRouteIndex>=route.length)return Math.hypot(vehicle.group.position.x-target.x,vehicle.group.position.z-target.z);return moveServiceVehicle(vehicle,target,dt);}const heading=Math.atan2(dx,dz),factor=trafficSpeedFactor(vehicle,heading,8.5),targetSpeed=vehicle.speed*factor;vehicle.currentSpeed=factor<.035?0:lerp(Number(vehicle.currentSpeed||0),targetSpeed,Math.min(1,dt*4.8));const move=Math.min(d,vehicle.currentSpeed*dt),previous={x:vehicle.group.position.x,z:vehicle.group.position.z};if(move>.0001){vehicle.group.position.x+=dx/d*move;vehicle.group.position.z+=dz/d*move;snapTrafficToRoad(vehicle.group,previous);vehicle.group.rotation.y=lerpAngle(vehicle.group.rotation.y,heading,Math.min(1,dt*6));for(const wheel of vehicle.wheels)wheel.rotation.x-=move*2.1;}return Math.hypot(vehicle.group.position.x-target.x,vehicle.group.position.z-target.z);}
 
   function updateFireService(dt){
@@ -7083,22 +7083,44 @@
     }return null;
   }
   function incidentResponderRoute(vehicle,target){
-    const from={x:vehicle.group.position.x,z:vehicle.group.position.z},departure=incidentResponderDeparture(vehicle,from),start=departure||from,build=to=>typeof phoneGroundRoute==='function'?phoneGroundRoute(vehicle,start,to):buildRoutePoints(start,to);
-    let route=build(target);
-    if(Number.isFinite(target.yaw)&&route.length>1){
-      const fx=Math.sin(target.yaw),fz=Math.cos(target.yaw);let sign=1;
-      for(let i=route.length-2;i>=0;i--){const along=(target.x-route[i].x)*fx+(target.z-route[i].z)*fz;if(Math.abs(along)>1){sign=along<0?-1:1;break;}}
-      const approach={x:target.x-fx*sign*12,z:target.z-fz*sign*12};
-      if(incidentResponderPoseClear(vehicle,approach.x,approach.z,target.yaw,false)){
-        route=build(approach);
-        // Merge longitudinally rather than rotating a long truck sideways
-        // against the curb at the last centerline projection.
-        while(route.length>2&&Math.hypot(route.at(-2).x-approach.x,route.at(-2).z-approach.z)<6)route.splice(-2,1);
-        route.push({x:target.x,z:target.z});
+    const from={x:vehicle.group.position.x,z:vehicle.group.position.z,yaw:Number(vehicle.group.rotation.y||0)},departure=incidentResponderDeparture(vehicle,from),start=departure||from,build=to=>typeof phoneGroundRoute==='function'?phoneGroundRoute(vehicle,start,to):buildRoutePoints(start,to);
+    // Do not remove short intersection vertices blindly. A shortcut must
+    // contain the entire oriented body on the road, not just its centre.
+    const trim=(points,origin)=>{
+      while(points.length>2&&Math.hypot(points[1].x-origin.x,points[1].z-origin.z)<6&&incidentResponderTravelClear(vehicle,origin,points[2],false))points.splice(1,1);
+      return points;
+    };
+    const candidateRoutes=[];
+    const append=(points)=>{const route=compactRoute(departure?[from,...trim(points,start)]:trim(points,start));if(route.length>1)candidateRoutes.push(route);};
+    // When the target is on the same road, a straight, swept path is better
+    // than turning onto the centreline and back onto the curb.
+    if(incidentResponderTravelClear(vehicle,from,target,false))candidateRoutes.push(compactRoute([from,target]));
+    append(build(target));
+    if(Number.isFinite(target.yaw)){
+      const fx=Math.sin(target.yaw),fz=Math.cos(target.yaw);
+      // Test both approaches. The nearest graph connection can put a long
+      // truck on the wrong side of an ambulance already parked at the scene.
+      for(const sign of [1,-1])for(const length of [8,12,18]){
+        const approach={x:target.x-fx*sign*length,z:target.z-fz*sign*length};
+        if(!incidentResponderTravelClear(vehicle,approach,target,false))continue;
+        const route=build(approach);
+        while(route.length>2&&Math.hypot(route.at(-2).x-approach.x,route.at(-2).z-approach.z)<6&&incidentResponderTravelClear(vehicle,route.at(-3),approach,false))route.splice(-2,1);
+        route.push({x:target.x,z:target.z});append(route);
       }
     }
-    while(route.length>2&&Math.hypot(route[1].x-start.x,route[1].z-start.z)<6)route.splice(1,1);
-    return compactRoute(departure?[from,...route]:route);
+    const unique=new Map();for(const route of candidateRoutes)unique.set(route.map(p=>p.x.toFixed(2)+','+p.z.toFixed(2)).join(';'),route);
+    // Validate first and last edges against live traffic; validate other edges
+    // against permanent geometry. Prefer a physically traversable route, but
+    // leave dynamic detour recovery enabled when every route is obstructed.
+    const ranked=[...unique.values()].map(route=>{
+      let invalid=0,trafficBlocked=0;
+      for(let i=1;i<route.length;i++){
+        if(!incidentResponderTravelClear(vehicle,route[i-1],route[i],false))invalid++;
+        else if((i===1||i===route.length-1)&&!incidentResponderTravelClear(vehicle,route[i-1],route[i],true))trafficBlocked++;
+      }
+      return {route,invalid,trafficBlocked,length:routeLength(route)};
+    }).sort((a,b)=>a.invalid-b.invalid||a.trafficBlocked-b.trafficBlocked||a.length-b.length);
+    return ranked[0]?.route||compactRoute([from,target]);
   }
   function setIncidentResponderRoute(vehicle,target,points=null){
     const route=points||incidentResponderRoute(vehicle,target),motion=new PhoneDriveRoute(route,Number(vehicle.group.rotation.y||0));
@@ -7150,9 +7172,10 @@
     const distance=Math.hypot(vehicle.group.position.x-target.x,vehicle.group.position.z-target.z),arrival=vehicle.serviceType==='firefighter'?2.1:1.8;
     if(distance<arrival){vehicle.currentSpeed=0;if(vehicle.responseJob)vehicle.responseJob.route.speed=0;return distance;}
     let job=vehicle.responseJob;if(!job||Math.hypot(job.target.x-target.x,job.target.z-target.z)>.2)job=setIncidentResponderRoute(vehicle,target);
-    const motion=job.route;motion.x=vehicle.group.position.x;motion.z=vehicle.group.position.z;
-    if(performance.now()<Number(vehicle.trafficHoldUntil||0)){vehicle.currentSpeed=0;motion.speed=0;job.stationaryFor+=dt;return Math.hypot(motion.x-target.x,motion.z-target.z);}
+    const motion=job.route;motion.x=vehicle.group.position.x;motion.z=vehicle.group.position.z;motion.yaw=Number(vehicle.group.rotation.y||0);
+    if(performance.now()<Number(vehicle.trafficHoldUntil||0)){vehicle.currentSpeed=0;motion.speed=0;motion.blocked=true;job.stationaryFor+=dt;recoverIncidentResponder(job,dt);return Math.hypot(motion.x-target.x,motion.z-target.z);}
     const point=motion.points[motion.index]||target,heading=Math.atan2(point.x-motion.x,point.z-motion.z),factor=trafficSpeedFactor(vehicle,heading,8),oldX=motion.x,oldZ=motion.z;
+    job.lastTrafficFactor=factor;job.lastPoseClear=incidentResponderPoseClear(vehicle,motion.x,motion.z,heading,true);
     motion.step(dt,(x,z,yaw)=>incidentResponderPoseClear(vehicle,x,z,yaw,true),Math.max(0,vehicle.speed*factor));
     // A traffic stop also needs a bounded search after waiting; it must not be
     // mistaken for progress merely because the collision sweep did not run.
@@ -7200,12 +7223,34 @@
   function createTrafficIncident(a,b,severity='minor'){if(!a||!b)return null;const x=(a.group.position.x+b.group.position.x)/2,z=(a.group.position.z+b.group.position.z)/2;return createTrafficIncidentAt(x,z,severity,[a,b]);}
   function ensureActiveTrafficIncident(force=false){if(world.activeIncident)return world.activeIncident;if(!force)return null;const site=typeof inRioMap==='function'&&inRioMap()?rioTrainingIncidentPoint():TRAINING_INCIDENT_SITES[world.emergencySeq%TRAINING_INCIDENT_SITES.length];if(!site)return null;const projection=groundServiceRoadProjection(site)?.point||site;return createTrafficIncidentAt(projection.x,projection.z,'minor',[]);}
   function incidentResponderPoint(incident,kind,vehicle,reselect=false,exclude=null){
-    incident.staging||={};if(reselect)delete incident.staging[kind];if(incident.staging[kind])return incident.staging[kind];const road=groundServiceRoadProjection({x:incident.navX,z:incident.navZ}),a=road?.a,b=road?.b;if(!a||!b)return{x:incident.navX,z:incident.navZ};
-    const d=Math.hypot(b.x-a.x,b.z-a.z)||1,fx=(b.x-a.x)/d,fz=(b.z-a.z)/d,yaw=Math.atan2(fx,fz),offset=kind==='police'?9:kind==='paramedic'?17:26;
-    for(const along of[offset,-offset,offset+9,-offset-9])for(const side of[2.5,-2.5,1.35,-1.35,3.3,-3.3]){const p={x:road.point.x+fx*along-fz*side,z:road.point.z+fz*along+fx*side,yaw};if(exclude&&Math.hypot(exclude.x-p.x,exclude.z-p.z)<8)continue;if(!pointOnRoad(p.x,p.z,.05))continue;if(!incidentResponderPoseClear(vehicle,p.x,p.z,yaw,true))continue;if(Object.values(incident.staging).some(q=>Math.hypot(q.x-p.x,q.z-p.z)<8))continue;incident.staging[kind]=p;return p;}
-    const fallback={x:incident.navX-fx*offset,z:incident.navZ-fz*offset};
+    incident.staging||={};if(reselect)delete incident.staging[kind];if(incident.staging[kind])return incident.staging[kind];
+    const road=groundServiceRoadProjection({x:incident.navX,z:incident.navZ}),a=road?.a,b=road?.b;if(!a||!b)return{x:incident.navX,z:incident.navZ};
+    const d=Math.hypot(b.x-a.x,b.z-a.z)||1,fx=(b.x-a.x)/d,fz=(b.z-a.z)/d,yaw=Math.atan2(fx,fz),offset=kind==='police'?9:kind==='paramedic'?17:26,from=vehicle.group.position,candidates=[];
+    const reserved=Object.values(incident.staging);
+    for(const along of[offset,-offset,offset+9,-offset-9])for(const side of[2.5,-2.5,1.35,-1.35,3.3,-3.3]){
+      const p={x:road.point.x+fx*along-fz*side,z:road.point.z+fz*along+fx*side,yaw};
+      if(exclude&&Math.hypot(exclude.x-p.x,exclude.z-p.z)<8)continue;
+      if(!pointOnRoad(p.x,p.z,.05)||!incidentResponderPoseClear(vehicle,p.x,p.z,yaw,true))continue;
+      if(reserved.some(q=>Math.hypot(q.x-p.x,q.z-p.z)<8))continue;
+      const approaches=[1,-1].map(sign=>{
+        const q={x:p.x-fx*sign*10,z:p.z-fz*sign*10};
+        // Reserve space not just at the parked vehicle, but also along its
+        // entry. Do not place the next responder behind an occupied bay.
+        const blocks=reserved.some(other=>{
+          const dx=other.x-q.x,dz=other.z-q.z,forward=(dx*fx+dz*fz)*sign,sideways=Math.abs(-dx*fz+dz*fx);
+          return forward>-3&&forward<13&&sideways<2.8;
+        });
+        return !blocks&&incidentResponderTravelClear(vehicle,q,p,true);
+      });
+      const approachCount=approaches.filter(Boolean).length;
+      candidates.push({p,approachCount,score:Math.hypot(from.x-p.x,from.z-p.z)+Math.abs(Math.abs(side)-2.5)*4});
+    }
+    candidates.sort((a,b)=>b.approachCount-a.approachCount||a.score-b.score);
+    if(candidates.length){const p=candidates[0].p;incident.staging[kind]=p;return p;}
     if(exclude)return null;
-    incident.staging[kind]=fallback;return fallback;
+    // Preserve the contingency path when every real bay is occupied. It
+    // cannot be credited as physical arrival without real measured distance.
+    const fallback={x:incident.navX-fx*offset,z:incident.navZ-fz*offset};incident.staging[kind]=fallback;return fallback;
   }
   function dispatchIncidentResponder(incident,kind,requireClearDeparture=false){
     const job=currentServiceMissionJob();if(job&&serviceKindForJob(job)===kind){incident.playerAssigned[kind]=true;job.emergencyIncidentId=incident.id;job.serviceVehicleArrived=false;job.sceneTaskCompleted=false;reserveMissionServiceVehicle(job,{waypoint:true});return null;}
@@ -7219,14 +7264,14 @@
       .sort((a,b)=>Number(b.departure)-Number(a.departure)||a.distance-b.distance||String(a.vehicle.id).localeCompare(String(b.vehicle.id)));
     const selected=candidates[0];
     if(!selected){if(previousStage)incident.staging[kind]=previousStage;else if(incident.staging)delete incident.staging[kind];return null;}
-    const {vehicle,target,route,distance}=selected;incident.staging[kind]={...target};vehicle.incidentTargetId=incident.id;setIncidentResponderRoute(vehicle,target,route);incident.responders[kind]=vehicle.id;
+    const {vehicle,target,route,distance}=selected;incident.staging[kind]={...target};vehicle.incidentTargetId=incident.id;vehicle.serviceRoute=[];vehicle.serviceRouteIndex=0;vehicle.serviceRouteTarget='';setIncidentResponderRoute(vehicle,target,route);incident.responders[kind]=vehicle.id;
     incident.dispatches||={};(incident.dispatches[kind]||=[]).push({vehicleId:vehicle.id,at:performance.now(),distance,from:{x:vehicle.group.position.x,z:vehicle.group.position.z},target:{...target}});
     incident.serviceBudgetMs=Math.max(Number(incident.serviceBudgetMs||30000),Math.min(90000,18000+distance/Math.max(1,vehicle.speed)*2200));incident.hardClearAt=incident.startedAt+incident.serviceBudgetMs;return vehicle;
   }
   function dispatchIncidentResponders(incident){dispatchIncidentResponder(incident,'police');dispatchIncidentResponder(incident,'paramedic');dispatchIncidentResponder(incident,'firefighter');incident.lastDispatchAt=performance.now();}
   function incidentResponderActive(incident,kind){const id=String(incident?.responders?.[kind]||'');if(!id)return false;return serviceVehiclePools(kind).some(v=>String(v.id)===id&&String(v.incidentTargetId||'')===String(incident.id));}
   function releaseIncidentResponder(vehicle){
-    vehicle.incidentTargetId='';vehicle.responseRoute=[];vehicle.responseIndex=0;vehicle.responseJob=null;
+    vehicle.incidentTargetId='';vehicle.responseRoute=[];vehicle.responseIndex=0;vehicle.responseJob=null;vehicle.serviceRoute=[];vehicle.serviceRouteIndex=0;vehicle.serviceRouteTarget='';
   }
   function retryIncidentResponders(incident,now){
     if(!incident||incident.resolved||now-Number(incident.lastDispatchAt||0)<2400)return;
@@ -7247,7 +7292,7 @@
   }
   function recordIncidentContingency(incident,kind,reason,now){
     incident.contingencyEvents||=[];if(incident.contingencyEvents.some(event=>event.kind===kind&&event.reason===reason))return;
-    incident.contingencyEvents.push({kind,reason,at:now,simulationMs:Number(incident.serviceElapsedMs||0),vehicleId:String(incident.responders?.[kind]||'')});
+    incident.contingencyEvents.push({kind,reason,at:now,simulationMs:Number(incident.serviceElapsedMs||0),vehicleId:String(incident.responders?.[kind]||''),response:(()=>{const vehicle=(kind==='police'?world.policeCars:kind==='paramedic'?world.ambulances:world.fireTrucks||[]).find(v=>v.id===incident.responders?.[kind]),j=vehicle?.responseJob;return vehicle?{position:{x:vehicle.group.position.x,z:vehicle.group.position.z,yaw:vehicle.group.rotation.y},target:j?.target||null,blockedFor:j?.blockedFor||0,stationaryFor:j?.stationaryFor||0,routeIndex:j?.route?.index||0,next:j?.route?.points?.[j.route.index]||null,reroutes:j?.reroutes||0,searchFailed:!!j?.searchFailed,trafficFactor:j?.lastTrafficFactor,poseClear:j?.lastPoseClear}:null;})()});
   }
   function autonomousIncidentBackup(incident,now){
     if(!incident||incident.resolved)return;
