@@ -6,11 +6,14 @@ const source=fs.readFileSync('games/otthi/src/modules/16-emergency-services.js',
 function fn(name){const a=source.indexOf('  function '+name+'(');assert(a>=0,name);const b=source.indexOf('\n  function ',a+3);return source.slice(a,b<0?undefined:b);}
 test('failed staging search preserves the prior accepted physical target and route',()=>{
  const previous={x:10,z:20,yaw:0},alternate={x:20,z:20,yaw:0},incident={staging:{paramedic:previous}},vehicle={serviceType:'paramedic',group:{position:{x:0,z:0},rotation:{y:0}}},job={target:previous,reroutes:2,stationaryFor:9};
- const c=vm.createContext({incidentResponderPoint:(i,k,reselect,excluded)=>{assert.equal(excluded,previous);i.staging[k]=alternate;return alternate;},incidentResponderRoute:()=>[{x:0,z:0},{x:1,z:1},alternate],incidentResponderPoseClear:()=>true,incidentResponderTravelClear:()=>false,setIncidentResponderRoute:()=>{throw Error('invalid replacement must not be accepted');}});
+ const c=vm.createContext({incidentResponderPoint:(i,k,v,reselect,excluded)=>{assert.equal(v,vehicle);assert.equal(reselect,true);assert.equal(excluded,previous);i.staging[k]=alternate;return alternate;},incidentResponderRoute:()=>[{x:0,z:0},{x:1,z:1},alternate],incidentResponderPoseClear:()=>true,incidentResponderTravelClear:()=>false,setIncidentResponderRoute:()=>{throw Error('invalid replacement must not be accepted');}});
  vm.runInContext(fn('replanIncidentResponderStage'),c);
  assert.equal(c.replanIncidentResponderStage(incident,vehicle,job),job);assert.equal(incident.staging.paramedic,previous);
  c.incidentResponderTravelClear=()=>true;c.incidentResponderPoseClear=()=>false;
  assert.equal(c.replanIncidentResponderStage(incident,vehicle,job),job);assert.equal(incident.staging.paramedic,previous);
+ c.incidentResponderPoint=(i,k,v,reselect,excluded)=>{assert.equal(excluded,previous);delete i.staging[k];return null;};
+ assert.equal(c.replanIncidentResponderStage(incident,vehicle,job),job);assert.equal(incident.staging.paramedic,previous);
+ c.incidentResponderPoint=(i,k,v,reselect,excluded)=>{assert.equal(excluded,previous);i.staging[k]=alternate;return alternate;};
  c.incidentResponderPoseClear=()=>true;c.setIncidentResponderRoute=(v,target,route)=>({target,route});
  const accepted=c.replanIncidentResponderStage(incident,vehicle,job);
  assert.equal(accepted.target,alternate);assert.equal(accepted.reroutes,3);assert.equal(accepted.stationaryFor,9);assert.equal(incident.staging.paramedic.x,20);
