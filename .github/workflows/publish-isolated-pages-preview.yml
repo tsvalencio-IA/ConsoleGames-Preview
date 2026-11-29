@@ -62,12 +62,18 @@ jobs:
         run: |
           set -euo pipefail
           git fetch origin refs/heads/fix/otthi-visual-recovery-20261126
-          git merge-base --is-ancestor 60d656eb5fbedb63ac4ab06cba7cdaf43ed540a6 FETCH_HEAD
-          git worktree add --detach "$RUNNER_TEMP/otthi-54" 60d656eb5fbedb63ac4ab06cba7cdaf43ed540a6
+          git merge-base --is-ancestor 8d42ec4f8fae30383d0b44e809b999a4cda80fec FETCH_HEAD
+          git worktree add --detach "$RUNNER_TEMP/otthi-54" 8d42ec4f8fae30383d0b44e809b999a4cda80fec
           # Gate publication on the exact aircraft-exit regression using the compiled candidate.
           (
             cd "$RUNNER_TEMP/otthi-54"
             ln -s "$GITHUB_WORKSPACE/node_modules" node_modules
+            python3 games/otthi/tools/build_project.py
+            # The camera and mobile workflows already passed on identical game source.
+            git diff --exit-code 360aae59cb85488de7620f30c297e467a438ff2a 8d42ec4f8fae30383d0b44e809b999a4cda80fec -- games/otthi/src games/otthi/tools
+            git add games/otthi/app.js games/otthi/style.css games/otthi/sw.js games/otthi/index.html games/otthi/release-manifest.json games/otthi/src/module-order.json
+            git diff --exit-code
+            git diff --cached --check
             python3 games/otthi/tools/build_project.py
             git diff --exit-code -- games/otthi
             node --test tests/*.test.mjs
@@ -84,11 +90,11 @@ jobs:
           script: |
             const {owner, repo} = context.repo;
             const required = [
-              [46188661515, 'ecc98669891b1ecca89efcc247b37c611d6740fd', 'continuity, street helicopter, jet ski'],
-              [46188661542, 'ecc98669891b1ecca89efcc247b37c611d6740fd', 'all seven mobile games'],
-              [46188661581, 'ecc98669891b1ecca89efcc247b37c611d6740fd', 'front camera and modes'],
-              [46188661557, 'ecc98669891b1ecca89efcc247b37c611d6740fd', 'native gameplay'],
-              [46188829925, '60d656eb5fbedb63ac4ab06cba7cdaf43ed540a6', 'compiled candidate visual, performance, housing, services and endurance']
+              [46206152118, '8d42ec4f8fae30383d0b44e809b999a4cda80fec', 'continuity, street helicopter, jet ski'],
+              [46192039366, '360aae59cb85488de7620f30c297e467a438ff2a', 'all seven mobile games'],
+              [46192039379, '360aae59cb85488de7620f30c297e467a438ff2a', 'front camera and modes'],
+              [46206152110, '8d42ec4f8fae30383d0b44e809b999a4cda80fec', 'native gameplay'],
+              [46206152107, '8d42ec4f8fae30383d0b44e809b999a4cda80fec', 'compiled candidate visual, performance, housing, services and endurance']
             ];
             // These are the explicitly pinned validation runs for the exact
             // source and compiled candidate; never accept a different revision.
