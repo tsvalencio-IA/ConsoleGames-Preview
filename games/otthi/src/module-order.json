@@ -115,7 +115,7 @@
       "startLine": 1808,
       "endLine": 2074,
       "description": "Responsividade, AR, modos, qualidade, LOD e diagnóstico",
-      "sha256Body": "ce9c08b7b9c632fe6a67e397ea4c2eb31e609025ca552d65187e37e4760530d2"
+      "sha256Body": "b7a3a7c50c21a1e9765a811ca2e4cc7f41d5c62c20aae273cb59cadf4a170d82"
     },
     {
       "file": "src/modules/10-player-skills.js",
@@ -178,7 +178,7 @@
       "startLine": 3310,
       "endLine": 3495,
       "description": "Bombeiros, incêndios, polícia, ambulância, segurança e incidentes",
-      "sha256Body": "556406dd016822122ead9130f75ccfed1fab16ad62ee390f2f2b1d4c389618de"
+      "sha256Body": "ed84aa16d6908704121a4ebc89905ab8b2ae1bbe19c915b5c7ddecddc9906a4a"
     },
     {
       "file": "src/modules/17-adventures-learning-world.js",

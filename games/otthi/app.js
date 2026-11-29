@@ -4526,19 +4526,19 @@
       if(mesh.userData?.alwaysVisible===true||Number(mesh.renderOrder||0)>=900){mesh.visible=true;visible++;continue;}
       let radius=0;
       try{if(mesh.geometry&&!mesh.geometry.boundingSphere)mesh.geometry.computeBoundingSphere();radius=Number(mesh.geometry?.boundingSphere?.radius||0);const matrix=visualWorldMatrix(mesh,visited);distanceCullPosition.copy(mesh.geometry?.boundingSphere?.center||distanceCullPosition.set(0,0,0)).applyMatrix4(matrix);distanceCullScale.setFromMatrixScale(matrix);radius*=Math.max(Math.abs(distanceCullScale.x)||1,Math.abs(distanceCullScale.y)||1,Math.abs(distanceCullScale.z)||1);}catch{mesh.visible=true;visible++;continue;}
-      const d=Math.hypot(focus.x-distanceCullPosition.x,focus.z-distanceCullPosition.z),margin=mesh.userData.otthiDistanceCulled?0:Math.max(12,range*.15),show=!Number.isFinite(d)||!Number.isFinite(radius)||d<=range+Math.max(1,radius)+margin;
+      const dx=focus.x-distanceCullPosition.x,dz=focus.z-distanceCullPosition.z,margin=mesh.userData.otthiDistanceCulled?0:Math.max(12,range*.15),limit=range+Math.max(1,radius)+margin,d2=dx*dx+dz*dz,show=!Number.isFinite(d2)||!Number.isFinite(radius)||d2<=limit*limit;
       mesh.visible=show;mesh.frustumCulled=!!flightRange&&mesh.isMesh&&!mesh.isInstancedMesh&&!mesh.isSkinnedMesh&&Number.isFinite(radius)&&radius<=170;mesh.userData.otthiDistanceCulled=!show;if(show)visible++;else hidden++;
     }
     perf.criticalVisible=visible;perf.criticalHidden=hidden;return{visible,hidden,range};
   }
   function updateDynamicEntityVisibility(){
     const focus=typeof otGamesFocus==='function'?otGamesFocus():player;
-    const ranges=performanceDistanceRanges(),distance=(x,z)=>Math.hypot(focus.x-Number(x||0),focus.z-Number(z||0));let visible=0,hidden=0;
-    for(const npc of world.npcs||[]){if(!npc?.group)continue;if(npc.coopRaceBot&&!npc.coopRaceMode){npc.group.visible=false;hidden++;continue;}const keep=!!npc.passengerMode||!!npc.following||!!npc.coopRaceMode,insideOk=!npc.interiorOnlyHouseId||currentHouse?.id===npc.interiorOnlyHouseId,show=insideOk&&(keep||distance(npc.group.position.x,npc.group.position.z)<=ranges.npc);npc.group.visible=show;if(show)visible++;else hidden++;}
-    for(const resource of world.resources||[]){const object=resource?.mesh;if(!object)continue;const show=!resource.collected&&distance(resource.x,resource.z)<=ranges.resource;object.visible=show;if(show)visible++;else hidden++;}
-    for(const enemy of world.enemies||[]){if(!enemy?.group)continue;const show=!enemy.dead&&distance(enemy.group.position.x,enemy.group.position.z)<=ranges.enemy;enemy.group.visible=show;if(show)visible++;else hidden++;}
-    for(const crystal of world.crystals||[]){const object=crystal?.mesh;if(!object)continue;const show=!crystal.got&&distance(crystal.x,crystal.z)<=ranges.crystal;object.visible=show;if(show)visible++;else hidden++;}
-    for(const animal of world.animals||[]){const object=animal?.group||animal?.mesh;if(!object)continue;const x=animal.x??object.position?.x,z=animal.z??object.position?.z,show=animal.available!==false&&distance(x,z)<=ranges.animal;object.visible=show;if(show)visible++;else hidden++;}
+    const ranges=performanceDistanceRanges(),distance=(x,z)=>{const dx=focus.x-Number(x||0),dz=focus.z-Number(z||0);return dx*dx+dz*dz;};let visible=0,hidden=0;
+    for(const npc of world.npcs||[]){if(!npc?.group)continue;if(npc.coopRaceBot&&!npc.coopRaceMode){npc.group.visible=false;hidden++;continue;}const keep=!!npc.passengerMode||!!npc.following||!!npc.coopRaceMode,insideOk=!npc.interiorOnlyHouseId||currentHouse?.id===npc.interiorOnlyHouseId,show=insideOk&&(keep||distance(npc.group.position.x,npc.group.position.z)<=ranges.npc*ranges.npc);npc.group.visible=show;if(show)visible++;else hidden++;}
+    for(const resource of world.resources||[]){const object=resource?.mesh;if(!object)continue;const show=!resource.collected&&distance(resource.x,resource.z)<=ranges.resource*ranges.resource;object.visible=show;if(show)visible++;else hidden++;}
+    for(const enemy of world.enemies||[]){if(!enemy?.group)continue;const show=!enemy.dead&&distance(enemy.group.position.x,enemy.group.position.z)<=ranges.enemy*ranges.enemy;enemy.group.visible=show;if(show)visible++;else hidden++;}
+    for(const crystal of world.crystals||[]){const object=crystal?.mesh;if(!object)continue;const show=!crystal.got&&distance(crystal.x,crystal.z)<=ranges.crystal*ranges.crystal;object.visible=show;if(show)visible++;else hidden++;}
+    for(const animal of world.animals||[]){const object=animal?.group||animal?.mesh;if(!object)continue;const x=animal.x??object.position?.x,z=animal.z??object.position?.z,show=animal.available!==false&&distance(x,z)<=ranges.animal*ranges.animal;object.visible=show;if(show)visible++;else hidden++;}
     perf.dynamicVisible=visible;perf.dynamicHidden=hidden;return{visible,hidden,ranges};
   }
   function lockStableSceneVisibility(){
@@ -7131,7 +7131,8 @@
   // its existing response job and restarts the search indefinitely.
   function replanIncidentResponderStage(incident,vehicle,job){
     const kind=vehicle.serviceType,previous=incident.staging?.[kind];
-    const alternate=incidentResponderPoint(incident,kind,vehicle,true);
+    const alternate=incidentResponderPoint(incident,kind,vehicle,true,previous);
+    if(!alternate||previous&&Math.hypot(alternate.x-previous.x,alternate.z-previous.z)<.5){if(previous)incident.staging[kind]=previous;return job;}
     const route=incidentResponderRoute(vehicle,alternate),first=route[1];
     const yaw=Number.isFinite(alternate.yaw)?alternate.yaw:Number(vehicle.group.rotation.y||0);
     const clear=!!first&&incidentResponderPoseClear(vehicle,alternate.x,alternate.z,yaw,true)&&incidentResponderTravelClear(vehicle,{x:vehicle.group.position.x,z:vehicle.group.position.z},first,false);
@@ -7171,7 +7172,7 @@
       }
     }
     world.trafficSnapshot=null;recoverIncidentResponder(job,dt);
-    if(job.blockedFor>6&&job.searchFailed&&job.replanIn<=0){const incident=world.activeIncident;if(incident&&incident.id===vehicle.incidentTargetId){job=replanIncidentResponderStage(incident,vehicle,job);job.replanIn=3;}}
+    if(job.blockedFor>6&&job.searchFailed&&performance.now()>=Number(job.nextStageSearchAt||0)){const incident=world.activeIncident;if(incident&&incident.id===vehicle.incidentTargetId){job=replanIncidentResponderStage(incident,vehicle,job);job.nextStageSearchAt=performance.now()+5000;}}
     vehicle.responseRoute=job.route.points;vehicle.responseIndex=job.route.index;vehicle.group.userData.roadPath=job.route.points;
     return Math.hypot(vehicle.group.position.x-job.target.x,vehicle.group.position.z-job.target.z);
   }
@@ -7198,11 +7199,13 @@
   }
   function createTrafficIncident(a,b,severity='minor'){if(!a||!b)return null;const x=(a.group.position.x+b.group.position.x)/2,z=(a.group.position.z+b.group.position.z)/2;return createTrafficIncidentAt(x,z,severity,[a,b]);}
   function ensureActiveTrafficIncident(force=false){if(world.activeIncident)return world.activeIncident;if(!force)return null;const site=typeof inRioMap==='function'&&inRioMap()?rioTrainingIncidentPoint():TRAINING_INCIDENT_SITES[world.emergencySeq%TRAINING_INCIDENT_SITES.length];if(!site)return null;const projection=groundServiceRoadProjection(site)?.point||site;return createTrafficIncidentAt(projection.x,projection.z,'minor',[]);}
-  function incidentResponderPoint(incident,kind,vehicle,reselect=false){
+  function incidentResponderPoint(incident,kind,vehicle,reselect=false,exclude=null){
     incident.staging||={};if(reselect)delete incident.staging[kind];if(incident.staging[kind])return incident.staging[kind];const road=groundServiceRoadProjection({x:incident.navX,z:incident.navZ}),a=road?.a,b=road?.b;if(!a||!b)return{x:incident.navX,z:incident.navZ};
     const d=Math.hypot(b.x-a.x,b.z-a.z)||1,fx=(b.x-a.x)/d,fz=(b.z-a.z)/d,yaw=Math.atan2(fx,fz),offset=kind==='police'?9:kind==='paramedic'?17:26;
-    for(const along of[offset,-offset,offset+9,-offset-9])for(const side of[2.5,-2.5,1.35,-1.35,3.3,-3.3]){const p={x:road.point.x+fx*along-fz*side,z:road.point.z+fz*along+fx*side,yaw};if(!pointOnRoad(p.x,p.z,.05))continue;if(!incidentResponderPoseClear(vehicle,p.x,p.z,yaw,true))continue;if(Object.values(incident.staging).some(q=>Math.hypot(q.x-p.x,q.z-p.z)<8))continue;incident.staging[kind]=p;return p;}
-    return{x:incident.navX-fx*offset,z:incident.navZ-fz*offset};
+    for(const along of[offset,-offset,offset+9,-offset-9])for(const side of[2.5,-2.5,1.35,-1.35,3.3,-3.3]){const p={x:road.point.x+fx*along-fz*side,z:road.point.z+fz*along+fx*side,yaw};if(exclude&&Math.hypot(exclude.x-p.x,exclude.z-p.z)<8)continue;if(!pointOnRoad(p.x,p.z,.05))continue;if(!incidentResponderPoseClear(vehicle,p.x,p.z,yaw,true))continue;if(Object.values(incident.staging).some(q=>Math.hypot(q.x-p.x,q.z-p.z)<8))continue;incident.staging[kind]=p;return p;}
+    const fallback={x:incident.navX-fx*offset,z:incident.navZ-fz*offset};
+    if(exclude)return null;
+    incident.staging[kind]=fallback;return fallback;
   }
   function dispatchIncidentResponder(incident,kind,requireClearDeparture=false){
     const job=currentServiceMissionJob();if(job&&serviceKindForJob(job)===kind){incident.playerAssigned[kind]=true;job.emergencyIncidentId=incident.id;job.serviceVehicleArrived=false;job.sceneTaskCompleted=false;reserveMissionServiceVehicle(job,{waypoint:true});return null;}
