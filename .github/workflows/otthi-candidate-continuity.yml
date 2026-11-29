@@ -2,7 +2,7 @@ name: OTThi - Compilar candidata e verificar continuidade
 on:
   push:
     branches: ['fix/otthi-visual-recovery-20261126']
-    paths: ['.github/workflows/otthi-candidate-continuity.yml', 'games/otthi/src/modules/**', 'tests/world-responder-stage-transaction.test.mjs', 'tests/world-phone-aircraft-camera-browser.mjs', 'tests/world-jet-ski-rider-browser.mjs', 'tests/world-phone-fuel-browser.mjs']
+    paths: ['.github/workflows/otthi-candidate-continuity.yml', 'games/otthi/src/modules/**', 'tests/world-responder-stage-transaction.test.mjs', 'tests/world-phone-aircraft-camera-browser.mjs', 'tests/world-jet-ski-rider-browser.mjs', 'tests/world-phone-fuel-browser.mjs', 'tests/world-traffic-flow.test.mjs', 'tests/world-physical-rescue.test.mjs', 'tests/world-native-endurance-browser.mjs']
   workflow_dispatch:
 permissions:
   contents: write
