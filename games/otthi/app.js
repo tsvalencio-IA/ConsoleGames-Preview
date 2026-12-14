@@ -8,7 +8,7 @@
   function regionalRouteVisible(){
     return false;
   }
-  const OTTHI_GAME_WEB_BUILD = '705.28.53-teste-muse.4';
+  const OTTHI_GAME_WEB_BUILD = '705.28.53-teste-muse.5';
   window.OTTHI_GAME_VERSION = 705;
   window.OTTHI_GAME_BUILD = OTTHI_GAME_WEB_BUILD;
   const OTTHI_INDEX_BUILD = document.documentElement?.dataset?.otthiBuild || '';
@@ -4447,13 +4447,13 @@
   function performanceDistanceRanges(){
     const tier=qualityTier(),mobile=perf.mobile;
     if(mobile){
-      if(tier==='low')return{critical:44,npc:34,resource:44,enemy:40,crystal:46,animal:38};
-      if(tier==='high')return{critical:104,npc:82,resource:98,enemy:92,crystal:104,animal:86};
-      return{critical:64,npc:50,resource:64,enemy:58,crystal:70,animal:54};
+      if(tier==='low')return{critical:44,npc:34,resource:44,enemy:40,crystal:46,animal:38,vehicle:52};
+      if(tier==='high')return{critical:104,npc:82,resource:98,enemy:92,crystal:104,animal:86,vehicle:190};
+      return{critical:64,npc:50,resource:64,enemy:58,crystal:70,animal:54,vehicle:92};
     }
-    if(tier==='low')return{critical:88,npc:68,resource:84,enemy:80,crystal:90,animal:74};
-    if(tier==='high')return{critical:175,npc:130,resource:155,enemy:145,crystal:165,animal:135};
-    return{critical:122,npc:96,resource:112,enemy:106,crystal:120,animal:100};
+    if(tier==='low')return{critical:88,npc:68,resource:84,enemy:80,crystal:90,animal:74,vehicle:130};
+    if(tier==='high')return{critical:175,npc:130,resource:155,enemy:145,crystal:165,animal:135,vehicle:300};
+    return{critical:122,npc:96,resource:112,enemy:106,crystal:120,animal:100,vehicle:200};
   }
   function worldFlightHorizon(){
     if(typeof otGames==='undefined'||!otGames.active||!['plane','helicopter','balloon'].includes(otGames.mode)||!otGames.body)return 0;
@@ -4499,6 +4499,21 @@
     for(const enemy of world.enemies||[]){if(!enemy?.group)continue;const show=!enemy.dead&&distance(enemy.group.position.x,enemy.group.position.z)<=ranges.enemy;enemy.group.visible=show;if(show)visible++;else hidden++;}
     for(const crystal of world.crystals||[]){const object=crystal?.mesh;if(!object)continue;const show=!crystal.got&&distance(crystal.x,crystal.z)<=ranges.crystal;object.visible=show;if(show)visible++;else hidden++;}
     for(const animal of world.animals||[]){const object=animal?.group||animal?.mesh;if(!object)continue;const x=animal.x??object.position?.x,z=animal.z??object.position?.z,show=animal.available!==false&&distance(x,z)<=ranges.animal;object.visible=show;if(show)visible++;else hidden++;}
+    // Tráfego do catálogo, ônibus e serviço não tinham corte por distância:
+    // os 44 modelos detalhados eram desenhados no mapa inteiro (medido:
+    // drawCalls 92->406 e triângulos 130k->363k após o catálogo completar).
+    // A simulação continua; só o grupo some além do alcance (antes do fog).
+    let trafficVisible=0,trafficHidden=0;
+    const cullVehicleGroup=(group,keep,forceHide)=>{
+      if(!group)return;
+      const show=!forceHide&&(keep||distance(group.position.x,group.position.z)<=ranges.vehicle);
+      group.visible=show;if(show)trafficVisible++;else trafficHidden++;
+    };
+    for(const actor of world.ottoviasTraffic||[])cullVehicleGroup(actor?.group,false,!!actor?.taken);
+    for(const bus of world.buses||[])cullVehicleGroup(bus?.group,player.transit?.mode==='bus'&&player.transit?.busId===bus?.id,!!currentHouse);
+    for(const list of [world.policeCars,world.fireTrucks,world.ambulances])
+      for(const v of list||[])cullVehicleGroup(v?.group,!!v?.occupied||(player.vehicle&&player.car.id===v?.id),!!currentHouse&&!v?.occupied);
+    perf.trafficVisible=trafficVisible;perf.trafficHidden=trafficHidden;
     perf.dynamicVisible=visible;perf.dynamicHidden=hidden;return{visible,hidden,ranges};
   }
   function lockStableSceneVisibility(){
@@ -4613,12 +4628,12 @@
   function activeVehicleCount(){return world.vehicles.filter(v=>v?.group?.visible!==false).length+world.buses.filter(v=>v?.group?.visible!==false).length+world.policeCars.filter(v=>v?.group?.visible!==false).length+world.fireTrucks.filter(v=>v?.group?.visible!==false).length+world.ambulances.filter(v=>v?.group?.visible!==false).length;}
   function runtimeDiagnostics(){
     const mode=auditPlayerMode('diagnostics'),render=renderer?.info?.render||{},memory=renderer?.info?.memory||{};
-    return{version:APP_VERSION,running,paused,mode:mode.state,modeValid:mode.valid,modeConflicts:mode.conflicts,fps:+perf.fps.toFixed(1),frameMs:+(1000/Math.max(1,perf.fps)).toFixed(1),drawCalls:Number(render.calls||0),triangles:Number(render.triangles||0),geometries:Number(memory.geometries||0),textures:Number(memory.textures||0),npcs:world.npcs.length,vehicles:activeVehicleCount(),aiTicks:perf.aiTicks,trafficTicks:perf.trafficTicks,governor:performanceGovernorState(),culling:{enabled:perf.cullingEnabled,bypassed:perf.cullingBypassed,total:world.staticRenderObjects||0,criticalVisible:perf.criticalVisible,criticalHidden:perf.criticalHidden,dynamicVisible:perf.dynamicVisible,dynamicHidden:perf.dynamicHidden},visual:visualFoundationDiagnostics(),avatar:avatarFoundationDiagnostics(),pwaInstalled:pwaInstalled(),online:navigator.onLine,browser:navigator.userAgent,save:{version:state.version,lastSaved:Number(state.lastSaved||0),database:window.OTTHOS_DB?.name||'',schema:window.OTTHOS_DB?.schema||0},multiplayer:window.OTTHOS_RTDB?.status?.()||{configured:false,connected:false}};
+    return{version:APP_VERSION,running,paused,mode:mode.state,modeValid:mode.valid,modeConflicts:mode.conflicts,fps:+perf.fps.toFixed(1),frameMs:+(1000/Math.max(1,perf.fps)).toFixed(1),drawCalls:Number(render.calls||0),triangles:Number(render.triangles||0),geometries:Number(memory.geometries||0),textures:Number(memory.textures||0),npcs:world.npcs.length,vehicles:activeVehicleCount(),aiTicks:perf.aiTicks,trafficTicks:perf.trafficTicks,governor:performanceGovernorState(),culling:{enabled:perf.cullingEnabled,bypassed:perf.cullingBypassed,total:world.staticRenderObjects||0,criticalVisible:perf.criticalVisible,criticalHidden:perf.criticalHidden,dynamicVisible:perf.dynamicVisible,dynamicHidden:perf.dynamicHidden,staticRegistered:perf.staticCullRegistered||0,staticCulled:perf.staticCulled||0,trafficVisible:perf.trafficVisible||0,trafficHidden:perf.trafficHidden||0},visual:visualFoundationDiagnostics(),avatar:avatarFoundationDiagnostics(),pwaInstalled:pwaInstalled(),online:navigator.onLine,browser:navigator.userAgent,save:{version:state.version,lastSaved:Number(state.lastSaved||0),database:window.OTTHOS_DB?.name||'',schema:window.OTTHOS_DB?.schema||0},multiplayer:window.OTTHOS_RTDB?.status?.()||{configured:false,connected:false}};
   }
   function ensureTechnicalPanel(){
     if(technicalPanel)return technicalPanel;const style=document.createElement('style');style.id='otthosTechnicalPanelStyle';style.textContent='.otthos-tech-panel{position:fixed;z-index:100000;right:max(8px,env(safe-area-inset-right));top:max(8px,env(safe-area-inset-top));width:min(330px,calc(100vw - 16px));max-height:calc(100vh - 16px);overflow:auto;padding:12px;border:1px solid rgba(116,220,255,.65);border-radius:14px;background:rgba(4,13,25,.94);color:#eaf8ff;font:700 12px/1.45 ui-monospace,SFMono-Regular,Consolas,monospace;box-shadow:0 16px 45px rgba(0,0,0,.45);backdrop-filter:blur(10px)}.otthos-tech-panel[hidden]{display:none!important}.otthos-tech-panel header{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px}.otthos-tech-panel h2{font:900 14px/1.2 system-ui,sans-serif;margin:0}.otthos-tech-panel button{border:0;border-radius:8px;background:#dff7ff;color:#082032;padding:5px 9px;font-weight:900}.otthos-tech-panel pre{white-space:pre-wrap;word-break:break-word;margin:0;color:#c9edff}';document.head.appendChild(style);technicalPanel=document.createElement('aside');technicalPanel.className='otthos-tech-panel';technicalPanel.hidden=true;technicalPanel.setAttribute('aria-label','Painel técnico OTTHOS');technicalPanel.innerHTML='<header><h2>OTTHI • diagnóstico V702</h2><button type="button" data-tech-close>Fechar</button></header><pre data-tech-data></pre>';document.body.appendChild(technicalPanel);technicalPanel.querySelector('[data-tech-close]').onclick=()=>toggleTechnicalPanel(false);return technicalPanel;
   }
-  function refreshTechnicalPanel(){if(!technicalPanelVisible)return;const panel=ensureTechnicalPanel(),d=runtimeDiagnostics(),mp=typeof multiplayerV2Diagnostics==='function'?multiplayerV2Diagnostics():null;panel.querySelector('[data-tech-data]').textContent=[`FPS: ${d.fps} • frame: ${d.frameMs} ms`,`Draw calls: ${d.drawCalls} • triângulos: ${d.triangles}`,`Geometrias: ${d.geometries} • texturas: ${d.textures}`,`Materiais cache: ${d.visual.materials.immutable} • acertos: ${d.visual.materials.hits}`,`LOD: ${d.visual.lod.registered} • perto: ${d.visual.lod.near} • longe: ${d.visual.lod.far}`,`Contornos: ${d.visual.outlines.visible} visíveis • ${d.visual.outlines.hidden} distantes`,`NPCs: ${d.npcs} • veículos ativos: ${d.vehicles}`,`IA: ${d.aiTicks} ticks • trânsito: ${d.trafficTicks} ticks`,`Culling: ${d.culling.enabled} ativo • ${d.culling.bypassed} protegido • superfícies ${d.culling.criticalVisible}/${d.culling.criticalHidden} • dinâmicos ${d.culling.dynamicVisible}/${d.culling.dynamicHidden}`,`Avatar: schema V${d.avatar.stateVersion} • fallback ${d.avatar.fallbackActive?'ativo':'inativo'}`,`Modo: ${d.mode}${d.modeValid?'':' • CONFLITO '+d.modeConflicts.join(', ')}`,`Qualidade: ${qualityTier()} • DPR: ${renderer?.getPixelRatio?.().toFixed?.(2)||0}`,`Governor: escala ${d.governor.renderScale} • pressão ${d.governor.pressure}% • RAF ${d.governor.rafHz} Hz • sim ${d.governor.simulationHz} Hz`,`PWA instalada: ${d.pwaInstalled?'sim':'não'} • online: ${d.online?'sim':'não'}`,`Save: schema ${d.save.schema||'n/d'} • V${d.save.version}`,`Multiplayer: ${d.multiplayer.connected?'conectado':d.multiplayer.configured?'configurado/offline':'não configurado'}`,mp?`MP Core V2: protocolo ${mp.protocol} • peers ${mp.motionPeers} • buffer ${mp.bufferAvg.toFixed(1)}/${mp.bufferMax}`:'MP Core V2: indisponível',mp?`Rede V2: snapshot ${mp.snapshotMs} ms • jitter ${mp.jitterMs} ms • extrapolações ${mp.extrapolated} • correções ${mp.corrections}`:'',mp?`Autoridade: ${mp.isAuthority?'este aparelho':mp.authority||'aguardando'} • esporte ${mp.sport||'nenhum'} • host ${mp.sportHost||'-'}`:'',mp?`Dados estimados V2: ↑ ${(mp.bytesUp/1024).toFixed(1)} KB • ↓ ${(mp.bytesDown/1024).toFixed(1)} KB • writes ${mp.writes}`:'',`Navegador: ${navigator.userAgent}`].filter(Boolean).join('\n');}
+  function refreshTechnicalPanel(){if(!technicalPanelVisible)return;const panel=ensureTechnicalPanel(),d=runtimeDiagnostics(),mp=typeof multiplayerV2Diagnostics==='function'?multiplayerV2Diagnostics():null;panel.querySelector('[data-tech-data]').textContent=[`FPS: ${d.fps} • frame: ${d.frameMs} ms`,`Draw calls: ${d.drawCalls} • triângulos: ${d.triangles}`,`Geometrias: ${d.geometries} • texturas: ${d.textures}`,`Materiais cache: ${d.visual.materials.immutable} • acertos: ${d.visual.materials.hits}`,`LOD: ${d.visual.lod.registered} • perto: ${d.visual.lod.near} • longe: ${d.visual.lod.far}`,`Contornos: ${d.visual.outlines.visible} visíveis • ${d.visual.outlines.hidden} distantes`,`NPCs: ${d.npcs} • veículos ativos: ${d.vehicles}`,`IA: ${d.aiTicks} ticks • trânsito: ${d.trafficTicks} ticks`,`Culling: ${d.culling.enabled} ativo • ${d.culling.bypassed} protegido • superfícies ${d.culling.criticalVisible}/${d.culling.criticalHidden} • dinâmicos ${d.culling.dynamicVisible}/${d.culling.dynamicHidden} • estáticos ${d.culling.staticRegistered} reg/${d.culling.staticCulled} ocultos • tráfego ${d.culling.trafficVisible} vis/${d.culling.trafficHidden} ocultos`,`Avatar: schema V${d.avatar.stateVersion} • fallback ${d.avatar.fallbackActive?'ativo':'inativo'}`,`Modo: ${d.mode}${d.modeValid?'':' • CONFLITO '+d.modeConflicts.join(', ')}`,`Qualidade: ${qualityTier()} • DPR: ${renderer?.getPixelRatio?.().toFixed?.(2)||0}`,`Governor: escala ${d.governor.renderScale} • pressão ${d.governor.pressure}% • RAF ${d.governor.rafHz} Hz • sim ${d.governor.simulationHz} Hz`,`PWA instalada: ${d.pwaInstalled?'sim':'não'} • online: ${d.online?'sim':'não'}`,`Save: schema ${d.save.schema||'n/d'} • V${d.save.version}`,`Multiplayer: ${d.multiplayer.connected?'conectado':d.multiplayer.configured?'configurado/offline':'não configurado'}`,mp?`MP Core V2: protocolo ${mp.protocol} • peers ${mp.motionPeers} • buffer ${mp.bufferAvg.toFixed(1)}/${mp.bufferMax}`:'MP Core V2: indisponível',mp?`Rede V2: snapshot ${mp.snapshotMs} ms • jitter ${mp.jitterMs} ms • extrapolações ${mp.extrapolated} • correções ${mp.corrections}`:'',mp?`Autoridade: ${mp.isAuthority?'este aparelho':mp.authority||'aguardando'} • esporte ${mp.sport||'nenhum'} • host ${mp.sportHost||'-'}`:'',mp?`Dados estimados V2: ↑ ${(mp.bytesUp/1024).toFixed(1)} KB • ↓ ${(mp.bytesDown/1024).toFixed(1)} KB • writes ${mp.writes}`:'',`Navegador: ${navigator.userAgent}`].filter(Boolean).join('\n');}
   function toggleTechnicalPanel(force){technicalPanelVisible=typeof force==='boolean'?force:!technicalPanelVisible;const panel=ensureTechnicalPanel();panel.hidden=!technicalPanelVisible;if(technicalPanelVisible)refreshTechnicalPanel();}
   function initTechnicalPanel(){
     window.addEventListener('keydown',event=>{if(event.code==='F3'){event.preventDefault();toggleTechnicalPanel();}});
@@ -10999,6 +11014,19 @@
     navigation:()=>({waypoint:state.waypoint,route:world.routePath.map(p=>({...p})),progress:state.waypoint?routeProgressInfo(world.routePath,player):null}),
     trafficAudit:()=>trafficActorList().map(actor=>{const x=actor.group.position.x,z=actor.group.position.z,route=projectPointToPolyline({x,z},actor.group.userData?.roadPath);return{id:actor.id,type:actor.type,x:+x.toFixed(2),z:+z.toFixed(2),roadSafe:trafficFootprintOnRoad(actor),routeDistance:Number.isFinite(route?.distance)?+route.distance.toFixed(2):null};}),
     navigationSigns:()=>({total:(world.navigationSigns||[]).length,visible:(world.navigationSigns||[]).filter(sign=>sign.group?.visible!==false).length,items:(world.navigationSigns||[]).map(sign=>({label:sign.label,kind:sign.kind,x:sign.x,z:sign.z,visible:sign.group?.visible!==false}))}),
+    sceneCensus:()=>{const groups=new Map();let meshes=0,visibleMeshes=0,triangles=0,lines=0,objects=0,farMeshes=0,farTriangles=0;
+      const walk=(obj,visible,rootName)=>{objects++;const vis=visible&&obj.visible!==false;
+        const named=obj.name&&!['Group','Mesh','Scene'].includes(obj.name)?obj.name:rootName;
+        if(obj.isMesh){meshes++;if(vis){visibleMeshes++;const g=obj.geometry,tri=g?(g.index?g.index.count:g.attributes.position.count)/3:0;triangles+=tri;
+          const e=obj.matrixWorld?.elements||[],dist=Math.hypot((e[12]||0)-player.x,(e[14]||0)-player.z),far=dist>115;
+          if(far){farMeshes++;farTriangles+=tri;}
+          const key=(named||obj.type)+(far?' [>115m]':'');
+          const rec=groups.get(key)||{meshes:0,triangles:0};rec.meshes++;rec.triangles+=tri;groups.set(key,rec);}}
+        if((obj.isLine||obj.isLineSegments)&&vis)lines++;
+        for(const child of obj.children||[])walk(child,vis,named);};
+      if(worldGroup)walk(worldGroup,true,'');
+      return{objects,meshes,visibleMeshes,triangles:Math.round(triangles),visibleLines:lines,farMeshes,farTriangles:Math.round(farTriangles),
+        topGroups:[...groups.entries()].sort((a,b)=>b[1].triangles-a[1].triangles).slice(0,25).map(([name,r])=>({name,meshes:r.meshes,triangles:Math.round(r.triangles)}))};},
     sceneStability:()=>({critical:world.criticalSurfaces.length,hiddenCritical:world.criticalSurfaces.filter(m=>m&&!m.visible).length,frustumCulledCritical:world.criticalSurfaces.filter(m=>m?.frustumCulled).length,staticRenderObjects:world.staticRenderObjects||0,frustumEnabledStatic:(()=>{let n=0;worldGroup?.traverse?.(o=>{if((o.isMesh||o.isLine||o.isSprite)&&o.frustumCulled)n++;});return n;})(),mobile:perf.mobile,shadows:!!renderer?.shadowMap?.enabled}),
     mobileLayout:()=>({portrait:document.body.classList.contains('ui-portrait'),landscape:document.body.classList.contains('ui-landscape'),tiny:document.body.classList.contains('ui-tiny'),skillsOpen:!!state.ui.skillsOpen,quickOpen:!!state.ui.quickOpen}),
     playerIdentity:()=>({name:state.profile.name,confirmed:!!state.profile.nameConfirmed}),
@@ -12640,11 +12668,16 @@ function build(T,key,H){
     updateFamilyCarry();updateFamilyRemoteAircraft(dt);
     const progress=familyProgress(),park=worldLayoutPoint('playground',{x:-28,z:-40});
     if(familyWorld.walkOwner===sharedWorldOwnId()&&Math.hypot(player.x-park.x,player.z-park.z)<12&&familyWorld.walkMembers.every(id=>Math.hypot(familyWorld.actors[id].x-park.x,familyWorld.actors[id].z-park.z)<14)&&!progress.flags.park){progress.flags.park=true;saveState();toast('Passeio em família concluído no parque!','good',2300);}
-    const radius=typeof inRioMap==='function'&&inRioMap()?rioFamilyVisualRange():90;
+    // HQ family rigs measured 268k triangles for the four actors with
+    // frustumCulled=false; a 90m any-actor radius kept them drawn across
+    // Central. Cull per actor, tighter on low (simulation unchanged).
+    const tier=typeof qualityTier==='function'?qualityTier():'balanced';
+    const radius=typeof inRioMap==='function'&&inRioMap()?rioFamilyVisualRange():tier==='low'?36:tier==='high'?90:58;
     const visible=Object.values(familyWorld.actors).some(a=>Math.hypot(player.x-a.x,player.z-a.z)<radius);
     for(const a of Object.values(familyWorld.actors)){
       const controlled=familyWorld.walkOwner&&a.id===familyWorld.walkController&&performance.now()>Number(familyWorld.portraitUntil||0);
-      a.group.visible=(visible||!!a.ridePose)&&(!controlled||!!a.ridePose);a.shadow.visible=visible&&!controlled&&!a.ridePose;if(a.label){a.label.visible=visible&&!controlled&&!a.ridePose&&Math.hypot(player.x-a.x,player.z-a.z)<23;a.label.position.set(a.x,groundHeightAt(a.x,a.z)+(a.id==='thiago'||a.id==='thamis'?2.4:.98),a.z);}if(!visible&&!a.ridePose)continue;
+      const near=Math.hypot(player.x-a.x,player.z-a.z)<radius;
+      a.group.visible=(near||!!a.ridePose)&&(!controlled||!!a.ridePose);a.shadow.visible=near&&!controlled&&!a.ridePose;if(a.label){a.label.visible=near&&!controlled&&!a.ridePose&&Math.hypot(player.x-a.x,player.z-a.z)<23;a.label.position.set(a.x,groundHeightAt(a.x,a.z)+(a.id==='thiago'||a.id==='thamis'?2.4:.98),a.z);}if(!near&&!a.ridePose)continue;
       const dog=a.id==='luna'||a.id==='liz',work=!dog&&familyWorld.workUntil>familyWorld.clock;
       if(dog)familyWorld.studio.drawDog(a.id,0,0,0,a.moving,a.id==='luna'?0:1.5,familyWorld.clock,!!familyWorld.ball&&familyWorld.ball.dog===a.id&&familyWorld.ball.stage==='return');
       else familyWorld.studio.drawHuman(a.id,0,0,0,a.moving,false,0,familyWorld.clock,a.id==='thiago'&&familyWorld.ball?.stage==='flight'?1-familyWorld.ball.t:0,0,work?1:0,work?familyWorld.workKind:null);
@@ -14476,7 +14509,38 @@ function build(T,key){
  const warp=root.userData.surfaceWarp;
  if(warp){for(const list of buckets.values())for(const mesh of list){mesh.updateMatrix();const geo=mesh.geometry;geo.applyMatrix4(mesh.matrix);mesh.position.set(0,0,0);mesh.rotation.set(0,0,0);mesh.scale.set(1,1,1);const a=geo.attributes.position,L=warp.length/2,W=warp.width/2;
   for(let i=0;i<a.count;i++){let x=a.getX(i),y=a.getY(i),z=a.getZ(i);const front=Math.max(0,Math.min(1,(z-warp.front)/Math.max(.15,L-warp.front))),back=Math.max(0,Math.min(1,(warp.rear-z)/Math.max(.15,L+warp.rear))),f=front**3,b=back**3,side=Math.min(1.3,Math.abs(x)/W);z-=warp.roundness*f*side**3;z+=warp.roundness*b*side**3*.65;x*=1-.055*(f+b)*side**2;y-=(f*.050+b*.025)+(warp.noseDrop||0)*front**1.5*Math.min(1,Math.max(0,(y-.35)/.45));a.setXYZ(i,x,y,z);}a.needsUpdate=true;geo.computeVertexNormals();}}
- function merge(meshes,name,material,parent=root){if(!meshes.length)return;const p=[],n=[],c=[];for(const m of meshes){m.updateMatrix();const g=m.geometry.index?m.geometry.toNonIndexed():m.geometry.clone();g.applyMatrix4(m.matrix);const a=g.attributes.position,b=g.attributes.normal,col=m.material.color.clone().convertSRGBToLinear();for(let i=0;i<a.count;i++){p.push(a.getX(i),a.getY(i),a.getZ(i));n.push(b.getX(i),b.getY(i),b.getZ(i));c.push(col.r,col.g,col.b);}g.dispose();m.geometry.dispose();m.material.dispose();m.parent?.remove(m);}const g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(p,3));g.setAttribute('normal',new T.Float32BufferAttribute(n,3));g.setAttribute('color',new T.Float32BufferAttribute(c,3));g.computeBoundingSphere();const m=new T.Mesh(g,material);m.name=name;m.castShadow=name!=='glass';m.receiveShadow=true;parent.add(m);return m;}
+ function merge(meshes,name,material,parent=root){
+  if(!meshes.length)return;
+  // Typed-array merge: the previous version cloned/toNonIndexed every part,
+  // applyMatrix4 per geometry and pushed vertices into JS arrays. Building the
+  // 44-model traffic catalog during play measured 39% of frame time (merge
+  // self 941ms/9.3s headless). Same output, preallocated buffers, one pass.
+  let total=0;
+  for(const m of meshes){const g=m.geometry;total+=g.index?g.index.count:g.attributes.position.count;}
+  const p=new Float32Array(total*3),n=new Float32Array(total*3),c=new Float32Array(total*3);
+  const normalMatrix=new T.Matrix3();let offset=0;
+  for(const m of meshes){
+   m.updateMatrix();
+   const g=m.geometry,pos=g.attributes.position,nor=g.attributes.normal,index=g.index?g.index.array:null;
+   const count=index?index.length:pos.count,pa=pos.array,na=nor?nor.array:null;
+   const e=m.matrix.elements;normalMatrix.getNormalMatrix(m.matrix);const ne=normalMatrix.elements;
+   const col=m.material.color.clone().convertSRGBToLinear();
+   for(let i=0;i<count;i++){
+    const vi=(index?index[i]:i)*3,x=pa[vi],y=pa[vi+1],z=pa[vi+2],o=(offset+i)*3;
+    p[o]=e[0]*x+e[4]*y+e[8]*z+e[12];p[o+1]=e[1]*x+e[5]*y+e[9]*z+e[13];p[o+2]=e[2]*x+e[6]*y+e[10]*z+e[14];
+    if(na){const nx=na[vi],ny=na[vi+1],nz=na[vi+2];let tx=ne[0]*nx+ne[3]*ny+ne[6]*nz,ty=ne[1]*nx+ne[4]*ny+ne[7]*nz,tz=ne[2]*nx+ne[5]*ny+ne[8]*nz;const len=Math.hypot(tx,ty,tz)||1;n[o]=tx/len;n[o+1]=ty/len;n[o+2]=tz/len;}
+    else n[o+1]=1;
+    c[o]=col.r;c[o+1]=col.g;c[o+2]=col.b;
+   }
+   offset+=count;m.geometry.dispose();m.material.dispose();m.parent?.remove(m);
+  }
+  const g=new T.BufferGeometry();
+  g.setAttribute('position',new T.BufferAttribute(p,3));
+  g.setAttribute('normal',new T.BufferAttribute(n,3));
+  g.setAttribute('color',new T.BufferAttribute(c,3));
+  g.computeBoundingSphere();
+  const m=new T.Mesh(g,material);m.name=name;m.castShadow=name!=='glass';m.receiveShadow=true;parent.add(m);return m;
+ }
  if(key==='fusca'){root.scale.x=.84;root.userData.seats=[{x:-.214,y:.32,z:.03},{x:.214,y:.32,z:.03},{x:-.214,y:.32,z:-.64},{x:.214,y:.32,z:-.64}];root.userData.coachwork='beetle-apron-v2';}
  for(const[k,list]of buckets){const isTrailer=k.startsWith('trailer-'),kind=isTrailer?k.slice(8):k;merge(list,kind,materials[kind],isTrailer?root.getObjectByName('articulated-trailer'):root);}const wheels=[];root.traverse(x=>{if(/^wheel-\d+$/.test(x.name))wheels.push(x);});for(const g of wheels)merge([...g.children],g.name+'-mesh',materials.fixed,g);
  root.userData.seatScale??=key==='gol'?.33:key==='kombi'?.40:.36;root.userData.seats??=[{x:-.255,y:.32,z:.03},{x:.255,y:.32,z:.03},{x:-.255,y:.32,z:-.64},{x:.255,y:.32,z:-.64}];root.userData.roof??=key==='kombi'?1.64:key==='uno'?1.34:key==='gol'?1.23:1.38;root.userData.hoodY??=.84;root.userData.wheelRadius??=key==='kombi'?.28:key==='fusca'?.285:.275;root.userData.front??=key==='kombi'?1.69:key==='fusca'?1.73:1.57;root.userData.rear??=-root.userData.front;root.updateWorldMatrix(true,true);const bodyBounds=new T.Box3().setFromObject(root);root.userData.halfWidth=Math.max(.12,Math.max(Math.abs(bodyBounds.min.x),Math.abs(bodyBounds.max.x)));if(!root.userData.twoWheeler){root.userData.seats=root.userData.seats.map(seat=>({...seat,x:-seat.x}));root.userData.driverSide='left';root.userData.steeringX=root.userData.seats[0].x;}definitions[key]=root.userData;return root;
@@ -15119,7 +15183,12 @@ function precompile(T,renderer,scene,camera,timings){
  function trafficRoutePoint(route,fraction,metrics){const {lengths,total}=metrics||trafficRouteMetrics(route);let distance=((fraction%1)+1)%1*total;for(let i=0;i<route.length;i++){if(distance<=lengths[i]){const a=route[i],b=route[(i+1)%route.length],t=distance/(lengths[i]||1);return{x:lerp(a.x,b.x,t),z:lerp(a.z,b.z,t),index:i,heading:Math.atan2(b.x-a.x,b.z-a.z)};}distance-=lengths[i];}return{...route[0],index:0,heading:0};}
  function ensureCompleteBrazilTraffic(){
    if(!brazilCollection.ready||!worldExpansion.ready||!OTTOVIAS_RUNTIME.initialized||performance.now()<completeTraffic.nextAt)return;
-   completeTraffic.models=Object.keys(window.OTBrazilVehicles.catalog);completeTraffic.nextAt=performance.now()+140;
+   completeTraffic.models=Object.keys(window.OTBrazilVehicles.catalog);
+   // Each first build of a catalog model is a frame hitch. On low/mobile,
+   // spread the 44 builds out instead of stacking one every 140ms while the
+   // player is already fighting low FPS (measured merge/build ~39% of time).
+   const lowTier=typeof qualityTier==='function'&&qualityTier()==='low';
+   completeTraffic.nextAt=performance.now()+(lowTier?700:140);
    const main=ottoviasHighway();if(!main?.points?.length)return;
    const cityRoads=WORLD_LAYOUT_V704.highways.filter(h=>/city$/.test(h.id)&&h.points?.length>3),all=world.ottoviasTraffic||[];
    for(const[keyIndex,key]of completeTraffic.models.entries()){

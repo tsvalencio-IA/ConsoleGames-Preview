@@ -297,11 +297,16 @@
     updateFamilyCarry();updateFamilyRemoteAircraft(dt);
     const progress=familyProgress(),park=worldLayoutPoint('playground',{x:-28,z:-40});
     if(familyWorld.walkOwner===sharedWorldOwnId()&&Math.hypot(player.x-park.x,player.z-park.z)<12&&familyWorld.walkMembers.every(id=>Math.hypot(familyWorld.actors[id].x-park.x,familyWorld.actors[id].z-park.z)<14)&&!progress.flags.park){progress.flags.park=true;saveState();toast('Passeio em família concluído no parque!','good',2300);}
-    const radius=typeof inRioMap==='function'&&inRioMap()?rioFamilyVisualRange():90;
+    // HQ family rigs measured 268k triangles for the four actors with
+    // frustumCulled=false; a 90m any-actor radius kept them drawn across
+    // Central. Cull per actor, tighter on low (simulation unchanged).
+    const tier=typeof qualityTier==='function'?qualityTier():'balanced';
+    const radius=typeof inRioMap==='function'&&inRioMap()?rioFamilyVisualRange():tier==='low'?36:tier==='high'?90:58;
     const visible=Object.values(familyWorld.actors).some(a=>Math.hypot(player.x-a.x,player.z-a.z)<radius);
     for(const a of Object.values(familyWorld.actors)){
       const controlled=familyWorld.walkOwner&&a.id===familyWorld.walkController&&performance.now()>Number(familyWorld.portraitUntil||0);
-      a.group.visible=(visible||!!a.ridePose)&&(!controlled||!!a.ridePose);a.shadow.visible=visible&&!controlled&&!a.ridePose;if(a.label){a.label.visible=visible&&!controlled&&!a.ridePose&&Math.hypot(player.x-a.x,player.z-a.z)<23;a.label.position.set(a.x,groundHeightAt(a.x,a.z)+(a.id==='thiago'||a.id==='thamis'?2.4:.98),a.z);}if(!visible&&!a.ridePose)continue;
+      const near=Math.hypot(player.x-a.x,player.z-a.z)<radius;
+      a.group.visible=(near||!!a.ridePose)&&(!controlled||!!a.ridePose);a.shadow.visible=near&&!controlled&&!a.ridePose;if(a.label){a.label.visible=near&&!controlled&&!a.ridePose&&Math.hypot(player.x-a.x,player.z-a.z)<23;a.label.position.set(a.x,groundHeightAt(a.x,a.z)+(a.id==='thiago'||a.id==='thamis'?2.4:.98),a.z);}if(!near&&!a.ridePose)continue;
       const dog=a.id==='luna'||a.id==='liz',work=!dog&&familyWorld.workUntil>familyWorld.clock;
       if(dog)familyWorld.studio.drawDog(a.id,0,0,0,a.moving,a.id==='luna'?0:1.5,familyWorld.clock,!!familyWorld.ball&&familyWorld.ball.dog===a.id&&familyWorld.ball.stage==='return');
       else familyWorld.studio.drawHuman(a.id,0,0,0,a.moving,false,0,familyWorld.clock,a.id==='thiago'&&familyWorld.ball?.stage==='flight'?1-familyWorld.ball.t:0,0,work?1:0,work?familyWorld.workKind:null);

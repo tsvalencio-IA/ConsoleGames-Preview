@@ -95,7 +95,38 @@ function build(T,key){
  const warp=root.userData.surfaceWarp;
  if(warp){for(const list of buckets.values())for(const mesh of list){mesh.updateMatrix();const geo=mesh.geometry;geo.applyMatrix4(mesh.matrix);mesh.position.set(0,0,0);mesh.rotation.set(0,0,0);mesh.scale.set(1,1,1);const a=geo.attributes.position,L=warp.length/2,W=warp.width/2;
   for(let i=0;i<a.count;i++){let x=a.getX(i),y=a.getY(i),z=a.getZ(i);const front=Math.max(0,Math.min(1,(z-warp.front)/Math.max(.15,L-warp.front))),back=Math.max(0,Math.min(1,(warp.rear-z)/Math.max(.15,L+warp.rear))),f=front**3,b=back**3,side=Math.min(1.3,Math.abs(x)/W);z-=warp.roundness*f*side**3;z+=warp.roundness*b*side**3*.65;x*=1-.055*(f+b)*side**2;y-=(f*.050+b*.025)+(warp.noseDrop||0)*front**1.5*Math.min(1,Math.max(0,(y-.35)/.45));a.setXYZ(i,x,y,z);}a.needsUpdate=true;geo.computeVertexNormals();}}
- function merge(meshes,name,material,parent=root){if(!meshes.length)return;const p=[],n=[],c=[];for(const m of meshes){m.updateMatrix();const g=m.geometry.index?m.geometry.toNonIndexed():m.geometry.clone();g.applyMatrix4(m.matrix);const a=g.attributes.position,b=g.attributes.normal,col=m.material.color.clone().convertSRGBToLinear();for(let i=0;i<a.count;i++){p.push(a.getX(i),a.getY(i),a.getZ(i));n.push(b.getX(i),b.getY(i),b.getZ(i));c.push(col.r,col.g,col.b);}g.dispose();m.geometry.dispose();m.material.dispose();m.parent?.remove(m);}const g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(p,3));g.setAttribute('normal',new T.Float32BufferAttribute(n,3));g.setAttribute('color',new T.Float32BufferAttribute(c,3));g.computeBoundingSphere();const m=new T.Mesh(g,material);m.name=name;m.castShadow=name!=='glass';m.receiveShadow=true;parent.add(m);return m;}
+ function merge(meshes,name,material,parent=root){
+  if(!meshes.length)return;
+  // Typed-array merge: the previous version cloned/toNonIndexed every part,
+  // applyMatrix4 per geometry and pushed vertices into JS arrays. Building the
+  // 44-model traffic catalog during play measured 39% of frame time (merge
+  // self 941ms/9.3s headless). Same output, preallocated buffers, one pass.
+  let total=0;
+  for(const m of meshes){const g=m.geometry;total+=g.index?g.index.count:g.attributes.position.count;}
+  const p=new Float32Array(total*3),n=new Float32Array(total*3),c=new Float32Array(total*3);
+  const normalMatrix=new T.Matrix3();let offset=0;
+  for(const m of meshes){
+   m.updateMatrix();
+   const g=m.geometry,pos=g.attributes.position,nor=g.attributes.normal,index=g.index?g.index.array:null;
+   const count=index?index.length:pos.count,pa=pos.array,na=nor?nor.array:null;
+   const e=m.matrix.elements;normalMatrix.getNormalMatrix(m.matrix);const ne=normalMatrix.elements;
+   const col=m.material.color.clone().convertSRGBToLinear();
+   for(let i=0;i<count;i++){
+    const vi=(index?index[i]:i)*3,x=pa[vi],y=pa[vi+1],z=pa[vi+2],o=(offset+i)*3;
+    p[o]=e[0]*x+e[4]*y+e[8]*z+e[12];p[o+1]=e[1]*x+e[5]*y+e[9]*z+e[13];p[o+2]=e[2]*x+e[6]*y+e[10]*z+e[14];
+    if(na){const nx=na[vi],ny=na[vi+1],nz=na[vi+2];let tx=ne[0]*nx+ne[3]*ny+ne[6]*nz,ty=ne[1]*nx+ne[4]*ny+ne[7]*nz,tz=ne[2]*nx+ne[5]*ny+ne[8]*nz;const len=Math.hypot(tx,ty,tz)||1;n[o]=tx/len;n[o+1]=ty/len;n[o+2]=tz/len;}
+    else n[o+1]=1;
+    c[o]=col.r;c[o+1]=col.g;c[o+2]=col.b;
+   }
+   offset+=count;m.geometry.dispose();m.material.dispose();m.parent?.remove(m);
+  }
+  const g=new T.BufferGeometry();
+  g.setAttribute('position',new T.BufferAttribute(p,3));
+  g.setAttribute('normal',new T.BufferAttribute(n,3));
+  g.setAttribute('color',new T.BufferAttribute(c,3));
+  g.computeBoundingSphere();
+  const m=new T.Mesh(g,material);m.name=name;m.castShadow=name!=='glass';m.receiveShadow=true;parent.add(m);return m;
+ }
  if(key==='fusca'){root.scale.x=.84;root.userData.seats=[{x:-.214,y:.32,z:.03},{x:.214,y:.32,z:.03},{x:-.214,y:.32,z:-.64},{x:.214,y:.32,z:-.64}];root.userData.coachwork='beetle-apron-v2';}
  for(const[k,list]of buckets){const isTrailer=k.startsWith('trailer-'),kind=isTrailer?k.slice(8):k;merge(list,kind,materials[kind],isTrailer?root.getObjectByName('articulated-trailer'):root);}const wheels=[];root.traverse(x=>{if(/^wheel-\d+$/.test(x.name))wheels.push(x);});for(const g of wheels)merge([...g.children],g.name+'-mesh',materials.fixed,g);
  root.userData.seatScale??=key==='gol'?.33:key==='kombi'?.40:.36;root.userData.seats??=[{x:-.255,y:.32,z:.03},{x:.255,y:.32,z:.03},{x:-.255,y:.32,z:-.64},{x:.255,y:.32,z:-.64}];root.userData.roof??=key==='kombi'?1.64:key==='uno'?1.34:key==='gol'?1.23:1.38;root.userData.hoodY??=.84;root.userData.wheelRadius??=key==='kombi'?.28:key==='fusca'?.285:.275;root.userData.front??=key==='kombi'?1.69:key==='fusca'?1.73:1.57;root.userData.rear??=-root.userData.front;root.updateWorldMatrix(true,true);const bodyBounds=new T.Box3().setFromObject(root);root.userData.halfWidth=Math.max(.12,Math.max(Math.abs(bodyBounds.min.x),Math.abs(bodyBounds.max.x)));if(!root.userData.twoWheeler){root.userData.seats=root.userData.seats.map(seat=>({...seat,x:-seat.x}));root.userData.driverSide='left';root.userData.steeringX=root.userData.seats[0].x;}definitions[key]=root.userData;return root;

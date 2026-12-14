@@ -172,6 +172,19 @@
     navigation:()=>({waypoint:state.waypoint,route:world.routePath.map(p=>({...p})),progress:state.waypoint?routeProgressInfo(world.routePath,player):null}),
     trafficAudit:()=>trafficActorList().map(actor=>{const x=actor.group.position.x,z=actor.group.position.z,route=projectPointToPolyline({x,z},actor.group.userData?.roadPath);return{id:actor.id,type:actor.type,x:+x.toFixed(2),z:+z.toFixed(2),roadSafe:trafficFootprintOnRoad(actor),routeDistance:Number.isFinite(route?.distance)?+route.distance.toFixed(2):null};}),
     navigationSigns:()=>({total:(world.navigationSigns||[]).length,visible:(world.navigationSigns||[]).filter(sign=>sign.group?.visible!==false).length,items:(world.navigationSigns||[]).map(sign=>({label:sign.label,kind:sign.kind,x:sign.x,z:sign.z,visible:sign.group?.visible!==false}))}),
+    sceneCensus:()=>{const groups=new Map();let meshes=0,visibleMeshes=0,triangles=0,lines=0,objects=0,farMeshes=0,farTriangles=0;
+      const walk=(obj,visible,rootName)=>{objects++;const vis=visible&&obj.visible!==false;
+        const named=obj.name&&!['Group','Mesh','Scene'].includes(obj.name)?obj.name:rootName;
+        if(obj.isMesh){meshes++;if(vis){visibleMeshes++;const g=obj.geometry,tri=g?(g.index?g.index.count:g.attributes.position.count)/3:0;triangles+=tri;
+          const e=obj.matrixWorld?.elements||[],dist=Math.hypot((e[12]||0)-player.x,(e[14]||0)-player.z),far=dist>115;
+          if(far){farMeshes++;farTriangles+=tri;}
+          const key=(named||obj.type)+(far?' [>115m]':'');
+          const rec=groups.get(key)||{meshes:0,triangles:0};rec.meshes++;rec.triangles+=tri;groups.set(key,rec);}}
+        if((obj.isLine||obj.isLineSegments)&&vis)lines++;
+        for(const child of obj.children||[])walk(child,vis,named);};
+      if(worldGroup)walk(worldGroup,true,'');
+      return{objects,meshes,visibleMeshes,triangles:Math.round(triangles),visibleLines:lines,farMeshes,farTriangles:Math.round(farTriangles),
+        topGroups:[...groups.entries()].sort((a,b)=>b[1].triangles-a[1].triangles).slice(0,25).map(([name,r])=>({name,meshes:r.meshes,triangles:Math.round(r.triangles)}))};},
     sceneStability:()=>({critical:world.criticalSurfaces.length,hiddenCritical:world.criticalSurfaces.filter(m=>m&&!m.visible).length,frustumCulledCritical:world.criticalSurfaces.filter(m=>m?.frustumCulled).length,staticRenderObjects:world.staticRenderObjects||0,frustumEnabledStatic:(()=>{let n=0;worldGroup?.traverse?.(o=>{if((o.isMesh||o.isLine||o.isSprite)&&o.frustumCulled)n++;});return n;})(),mobile:perf.mobile,shadows:!!renderer?.shadowMap?.enabled}),
     mobileLayout:()=>({portrait:document.body.classList.contains('ui-portrait'),landscape:document.body.classList.contains('ui-landscape'),tiny:document.body.classList.contains('ui-tiny'),skillsOpen:!!state.ui.skillsOpen,quickOpen:!!state.ui.quickOpen}),
     playerIdentity:()=>({name:state.profile.name,confirmed:!!state.profile.nameConfirmed}),

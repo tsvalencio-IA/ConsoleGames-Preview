@@ -5,7 +5,12 @@
  function trafficRoutePoint(route,fraction,metrics){const {lengths,total}=metrics||trafficRouteMetrics(route);let distance=((fraction%1)+1)%1*total;for(let i=0;i<route.length;i++){if(distance<=lengths[i]){const a=route[i],b=route[(i+1)%route.length],t=distance/(lengths[i]||1);return{x:lerp(a.x,b.x,t),z:lerp(a.z,b.z,t),index:i,heading:Math.atan2(b.x-a.x,b.z-a.z)};}distance-=lengths[i];}return{...route[0],index:0,heading:0};}
  function ensureCompleteBrazilTraffic(){
    if(!brazilCollection.ready||!worldExpansion.ready||!OTTOVIAS_RUNTIME.initialized||performance.now()<completeTraffic.nextAt)return;
-   completeTraffic.models=Object.keys(window.OTBrazilVehicles.catalog);completeTraffic.nextAt=performance.now()+140;
+   completeTraffic.models=Object.keys(window.OTBrazilVehicles.catalog);
+   // Each first build of a catalog model is a frame hitch. On low/mobile,
+   // spread the 44 builds out instead of stacking one every 140ms while the
+   // player is already fighting low FPS (measured merge/build ~39% of time).
+   const lowTier=typeof qualityTier==='function'&&qualityTier()==='low';
+   completeTraffic.nextAt=performance.now()+(lowTier?700:140);
    const main=ottoviasHighway();if(!main?.points?.length)return;
    const cityRoads=WORLD_LAYOUT_V704.highways.filter(h=>/city$/.test(h.id)&&h.points?.length>3),all=world.ottoviasTraffic||[];
    for(const[keyIndex,key]of completeTraffic.models.entries()){

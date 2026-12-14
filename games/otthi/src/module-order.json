@@ -1,13 +1,13 @@
 {
   "version": 705,
-  "build": "705.28.53-teste-muse.4",
+  "build": "705.28.53-teste-muse.5",
   "javascript": [
     {
       "file": "src/modules/00-runtime-foundation.js",
       "startLine": 4,
       "endLine": 49,
       "description": "Runtime, utilitários, versão, storage e chaves de migração",
-      "sha256Body": "e403437a4c206b6a9fdd368b29ed45441fc747a3278ae30a93333cfed8533609"
+      "sha256Body": "962b50cbbd3987a6f8397c6920cd9d3feba2622415dfcbcaa41a5096fe1f72be"
     },
     {
       "file": "src/modules/00a-visual-foundation-avatar-v2.js",
@@ -115,7 +115,7 @@
       "startLine": 1808,
       "endLine": 2074,
       "description": "Responsividade, AR, modos, qualidade, LOD e diagnóstico",
-      "sha256Body": "c43cbf1876f4a4f1dc0d4aa0bcc0af98468ef98db3bffa5a20f9b2a7138f1841"
+      "sha256Body": "728f59e3460bd902782ecb2e00a07ce80da5c1578ea6707f810651e07493657e"
     },
     {
       "file": "src/modules/10-player-skills.js",
@@ -297,7 +297,7 @@
       "startLine": 5240,
       "endLine": 5422,
       "description": "Pausa, testes de veículo, API pública de auditoria e bootstrap final",
-      "sha256Body": "1ef9c3b41d6b9b52161c377ff9e8ef0ef4d1f8d223a93674c94059bb82c777ad"
+      "sha256Body": "18a9266b6118490944b384934335f6357a736988ae62abe6cc3953f029173cc3"
     },
     {
       "file": "src/modules/31-neighborhood-world-controller.js",
@@ -388,7 +388,7 @@
       "description": "Família: personagens aprovados, aventuras no mundo e estado compartilhado",
       "startLine": 0,
       "endLine": 0,
-      "sha256Body": "f229a09ae0366d56b919858627eb4ab6e48bb2768b4a20a35b4200eb6b8abe8e"
+      "sha256Body": "a985a2fed10212741ca3bd14750059a83653a73c78eef354a017d5a8afba0a08"
     },
     {
       "file": "src/modules/42-ot-games-modes.js",
@@ -451,7 +451,7 @@
       "startLine": 0,
       "endLine": 0,
       "description": "Modelos originais brasileiros compartilhados",
-      "sha256Body": "730b67eb7fd3ff149bc47d5da4df6672d384fa0f56def49b0064eccf071437f5"
+      "sha256Body": "2bfce11438bc1d6ebf8f072615720bd217ed8308cead4f4ffbe4107bcb8d32a9"
     },
     {
       "file": "src/modules/48-family-transport.js",
@@ -520,7 +520,7 @@
       "startLine": 0,
       "endLine": 0,
       "description": "Frota completa brasileira e tráfego aéreo civil NPC",
-      "sha256Body": "6f4490f0f371dc318963c47bbf0e4eb7debcadc8204a2b059585977000baf754"
+      "sha256Body": "4546a7193dea7e278da573c5e06eaa36da914ca63d6a2d9592cc9835fdb20592"
     },
     {
       "file": "src/modules/56-city-coast-life.js",
