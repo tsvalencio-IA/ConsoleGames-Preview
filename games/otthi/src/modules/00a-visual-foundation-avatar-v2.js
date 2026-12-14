@@ -145,7 +145,7 @@
     geometryCacheMisses:0
   };
   const OTTHI_VISUAL_QUALITY_PROFILES=Object.freeze({
-    low:Object.freeze({lodDistanceScale:.72,outlineDistance:24,glows:false}),
+    low:Object.freeze({lodDistanceScale:.55,outlineDistance:0,glows:false}),
     balanced:Object.freeze({lodDistanceScale:1,outlineDistance:46,glows:true}),
     high:Object.freeze({lodDistanceScale:1.34,outlineDistance:82,glows:true})
   });

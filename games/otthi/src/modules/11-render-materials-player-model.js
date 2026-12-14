@@ -43,13 +43,13 @@
     } else if(kind==='metal'){
       for(let y=0;y<256;y+=32){ctx.fillStyle=y%64?colors[0]:colors[1];ctx.fillRect(0,y,256,32);ctx.fillStyle='rgba(255,255,255,.14)';ctx.fillRect(0,y,256,3);}for(const x of [10,246])for(let y=14;y<256;y+=42){ctx.fillStyle='#6c7b88';ctx.fillRect(x-3,y-3,6,6);}
     }
-    const tex = new THREE.CanvasTexture(c); tex.magFilter = THREE.NearestFilter; tex.minFilter = THREE.LinearMipmapLinearFilter; tex.generateMipmaps = true; tex.anisotropy = (renderer && renderer.capabilities) ? Math.min(12,renderer.capabilities.getMaxAnisotropy()) : 4; tex.wrapS = tex.wrapT = THREE.RepeatWrapping;tex.encoding=THREE.sRGBEncoding; return tex;
+    const tex = new THREE.CanvasTexture(c); tex.magFilter = THREE.NearestFilter; tex.minFilter = THREE.LinearMipmapLinearFilter; tex.generateMipmaps = true; tex.anisotropy = (renderer && renderer.capabilities) ? Math.min(perf.mobile?(qualityTier()==='low'?1:2):12,renderer.capabilities.getMaxAnisotropy()) : 4; tex.wrapS = tex.wrapT = THREE.RepeatWrapping;tex.encoding=THREE.sRGBEncoding; return tex;
   }
   function professionalTexture(path,kind,colors,repeatX=1,repeatY=1,assetId=''){
     const registryId=`texture:${assetId||String(path).split('/').pop().replace(/\.[^.]+$/,'')}`;
     const texture=canvasTexture(kind,colors);texture.name=`fallback:${path}`;texture.repeat.set(repeatX,repeatY);texture.userData={source:path,status:'fallback',assetId:registryId};
     registerVisualAsset(registryId,texture,{type:'texture',status:'fallback',source:path,kind});
-    const configure=target=>{target.wrapS=target.wrapT=THREE.RepeatWrapping;target.repeat.set(repeatX,repeatY);target.magFilter=THREE.LinearFilter;target.minFilter=THREE.LinearMipmapLinearFilter;target.generateMipmaps=true;target.anisotropy=(renderer&&renderer.capabilities)?Math.min(12,renderer.capabilities.getMaxAnisotropy()):4;if('colorSpace' in target&&THREE.SRGBColorSpace)target.colorSpace=THREE.SRGBColorSpace;else target.encoding=THREE.sRGBEncoding;};configure(texture);
+    const configure=target=>{target.wrapS=target.wrapT=THREE.RepeatWrapping;target.repeat.set(repeatX,repeatY);target.magFilter=THREE.LinearFilter;target.minFilter=THREE.LinearMipmapLinearFilter;target.generateMipmaps=true;target.anisotropy=(renderer&&renderer.capabilities)?Math.min(perf.mobile?(qualityTier()==='low'?1:2):12,renderer.capabilities.getMaxAnisotropy()):4;if('colorSpace' in target&&THREE.SRGBColorSpace)target.colorSpace=THREE.SRGBColorSpace;else target.encoding=THREE.sRGBEncoding;};configure(texture);
     new THREE.TextureLoader().load(path,loaded=>{texture.image=loaded.image;texture.name=path;texture.userData={source:path,status:'loaded',assetId:registryId,width:loaded.image?.naturalWidth||loaded.image?.width||0,height:loaded.image?.naturalHeight||loaded.image?.height||0};configure(texture);texture.needsUpdate=true;updateVisualAsset(registryId,{status:'loaded',width:texture.userData.width,height:texture.userData.height});},undefined,error=>{texture.userData.error=String(error?.message||'load-failed');updateVisualAsset(registryId,{status:'fallback',error:texture.userData.error});console.warn('[OTTHOS] Textura local indisponível; fallback mantido:',path);});
     return texture;
   }
@@ -100,7 +100,7 @@
     materials.dark = new THREE.MeshStandardMaterial({ color:0x080b11, roughness:.55, flatShading:true });
     for(const [id,material] of Object.entries(materials))registerVisualAsset(`material:${id}`,material,{type:'material',status:'ready',shared:true});
   }
-  function mat(color, opts = {}) { visualFoundation.mutableMaterialCreates++;return new THREE.MeshStandardMaterial({ color, roughness: opts.roughness ?? .72, metalness: opts.metalness ?? .03, emissive: opts.emissive ?? 0x000000, emissiveIntensity: opts.emissiveIntensity ?? 0, transparent: !!opts.transparent, opacity: opts.opacity ?? 1, flatShading: opts.flatShading ?? true }); }
+  function mat(color, opts = {}) { visualFoundation.mutableMaterialCreates++;return new THREE.MeshStandardMaterial({ color, roughness: opts.roughness ?? .72, metalness: opts.metalness ?? .03, emissive: opts.emissive ?? 0x000000, emissiveIntensity: opts.emissiveIntensity ?? 0, transparent: !!opts.transparent, opacity: opts.opacity ?? 1, flatShading: opts.flatShading ?? false }); }
 
   // V626: cache somente de geometrias e materiais visuais imutáveis.
   // Reduz memória e tempo de criação sem alterar física, colisões ou IDs.

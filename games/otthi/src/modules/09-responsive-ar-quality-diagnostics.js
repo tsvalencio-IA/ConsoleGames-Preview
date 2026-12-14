@@ -243,11 +243,11 @@
     // Perfis manuais legados permanecem disponíveis exatamente como antes.
     if(requestedQuality()!=='auto'){
       if(tier==='high')return mobile?1.0:1.35;
-      if(tier==='low') return (mobile?.62:.72)*clamp(Number(perf.renderScale||1),perf.renderScaleMin,1);
+      if(tier==='low') return (mobile?.55:.72)*clamp(Number(perf.renderScale||1),perf.renderScaleMin,1);
       return mobile?.72:1.08;
     }
     // Automático R16.8.1 preserva o perfil visual equilibrado e regula somente a resolução interna.
-    const autoScale=clamp(Number(perf.renderScale||1),perf.renderScaleMin,perf.renderScaleMax),base=mobile?.80:1.08;
+    const autoScale=clamp(Number(perf.renderScale||1),perf.renderScaleMin,perf.renderScaleMax),base=mobile?.70:1.08;
     return base*autoScale;
   }
   function applyAdaptiveRenderSettings(force=false){
@@ -258,6 +258,12 @@
     // No automático móvel a iluminação-base não muda: o governor reduz custo por resolução, não por "empobrecer" a cena.
     renderer.toneMappingExposure=requestedQuality()==='auto'&&perf.mobile?.94:tier==='high'?.98:tier==='balanced'?.94:.92;
     if(sunLight){if(!perf.appliedTier){const size=tier==='high'?(perf.mobile?1024:1536):tier==='balanced'?768:512;sunLight.shadow.mapSize.set(size,size);}sunLight.castShadow=tier==='high'&&!perf.mobile;}
+    if(perf.mobile&&camera&&!worldFlightHorizon()){
+      const far=tier==='low'?320:tier==='balanced'?480:700;
+      if(camera.far!==far){camera.far=far;camera.updateProjectionMatrix();}
+      const weather=typeof rioClimate==='undefined'?'clear':rioClimate.kind;
+      if(scene?.fog&&weather==='clear'){const fogNear=tier==='low'?105:tier==='balanced'?165:210,fogFar=tier==='low'?300:tier==='balanced'?450:520;if(scene.fog.near!==fogNear||scene.fog.far!==fogFar){scene.fog.near=fogNear;scene.fog.far=fogFar;}}
+    }
     applyVisualQualityBudget(tier);try{if(worldGroup)lockStableSceneVisibility();}catch{}
     perf.appliedTier=tier;document.body.dataset.renderTier=tier;document.body.dataset.renderGovernor=String(Math.round((perf.renderScale||1)*100));scheduleStableResize(80,true);
   }
@@ -266,7 +272,8 @@
     perf.frameAcc+=dt;perf.sampleMs+=dt;perf.simulationSampleAcc+=dt;
     const painted=Number(perf.renderedFrames||0);if(perf.lastSampledPaint===undefined)perf.lastSampledPaint=painted;perf.frameCount+=Math.max(0,painted-perf.lastSampledPaint);perf.lastSampledPaint=painted;
     if(perf.simulationSampleAcc>=1.5){perf.simulationHz=perf.simulationFrames/Math.max(.001,perf.simulationSampleAcc);perf.simulationSampleAcc=0;perf.simulationFrames=0;}
-    if(perf.sampleMs<(perf.mobile?2:3))return;
+    const estimatedFps=perf.frameCount/Math.max(.001,perf.frameAcc);
+    if(perf.sampleMs<(perf.mobile?(estimatedFps<26?.8:2):3))return;
     perf.fps=perf.frameCount/Math.max(.001,perf.frameAcc);perf.frameAcc=0;perf.frameCount=0;perf.sampleMs=0;
     if(requestedQuality()==='high')return;
     const lowRecommendationFps=perf.mobile?26:28,lowProtectionFps=perf.mobile?24:26;
@@ -278,7 +285,7 @@
     if(perf.lowSamples>=(perf.mobile||perf.fps<severeFps?1:2)){
       // Proteção normal atua na resolução interna. LOW visual fica reservado para colapso real de desempenho.
       performanceGovernorProtect('fps-pressure',perf.fps<target*.7?1.5:1);perf.lowSamples=0;
-      if(perf.fps<severeFps&&perf.renderScale<=perf.renderScaleMin+.01&&perf.sessionTier!=='low'){
+      if(perf.fps<severeFps&&(perf.fps<16||perf.renderScale<=perf.renderScaleMin+.15)&&perf.sessionTier!=='low'){
         perf.sessionTier=perf.mobile?'low':perf.sessionTier==='high'?'balanced':'low';applyAdaptiveRenderSettings(true);lockStableSceneVisibility();
       }
     }else if(perf.highSamples>=7){
@@ -292,9 +299,9 @@
   function performanceDistanceRanges(){
     const tier=qualityTier(),mobile=perf.mobile;
     if(mobile){
-      if(tier==='low')return{critical:52,npc:42,resource:54,enemy:50,crystal:58,animal:48};
+      if(tier==='low')return{critical:44,npc:34,resource:44,enemy:40,crystal:46,animal:38};
       if(tier==='high')return{critical:104,npc:82,resource:98,enemy:92,crystal:104,animal:86};
-      return{critical:74,npc:62,resource:76,enemy:70,crystal:82,animal:66};
+      return{critical:64,npc:50,resource:64,enemy:58,crystal:70,animal:54};
     }
     if(tier==='low')return{critical:88,npc:68,resource:84,enemy:80,crystal:90,animal:74};
     if(tier==='high')return{critical:175,npc:130,resource:155,enemy:145,crystal:165,animal:135};
@@ -382,14 +389,70 @@
       if(obj.frustumCulled)enabled++;else bypassed++;
     });
     worldGroup.frustumCulled=false;worldGroup.updateMatrixWorld(true);world.staticRenderObjects=total;perf.cullingEnabled=enabled;perf.cullingBypassed=bypassed;
+    registerStaticDistanceCullObjects();
+  }
+  // O núcleo antigo (casas, district, fazenda, props) não tinha corte por
+  // distância: tudo no frustum até o far era desenhado, mesmo atrás do fog.
+  // Registramos objetos estáticos com posição/raio do freeze e alternamos
+  // visible no passe de LOD. Dinâmicos e visibilidade gerenciada ficam fora.
+  function registerStaticDistanceCullObjects(){
+    if(!worldGroup)return;
+    const excluded=new Set();
+    const addRoot=root=>{if(root)excluded.add(root);};
+    addRoot(playerGroup);addRoot(vehicleVisual);addRoot(toolVisual);addRoot(avatarLayer);
+    addRoot(world.routeGuide);addRoot(world.waypointMarker);addRoot(world.boat?.group);
+    for(const list of [world.npcs,world.enemies,world.animals,world.vehicles,world.buses,world.policeCars,world.fireTrucks,world.ambulances,world.campfires,world.clouds])
+      for(const item of list||[])addRoot(item?.group||item?.mesh||item);
+    for(const ghost of world.ghosts?.values?.()||[])addRoot(ghost);
+    for(const house of world.houses||[]){addRoot(house.front);addRoot(house.roof);for(const item of house.interiorObjects||[])addRoot(item);}
+    for(const item of [...(world.resources||[]),...(world.crystals||[]),...(world.raceCoins||[]),...(world.challengeTokens||[]),...(world.fireballs||[]),...(world.waterSurfaces||[])])
+      addRoot(item?.mesh||item?.group||item);
+    const dynamicName=/npc|vehicle|carro|bus|onibus|metro|trem|train|boat|barco|plane|aviao|heli|balloon|balao|cable|teleferico|ferris|animal|enemy|inimigo|ghost|player|cloud|nuvem|water|agua|route|rota|waypoint|campfire|fogueira|police|policia|ambulance|ambulancia|kart|sport|family|familia|actor|traffic|transito|fireball|sky|ceu|sun|sol/i;
+    const records=[];
+    worldGroup.traverse(obj=>{
+      if(!(obj.isMesh||obj.isLine||obj.isLineSegments||obj.isPoints))return;
+      if(!obj.frustumCulled||obj.isSkinnedMesh||obj.isInstancedMesh)return;
+      if(obj.userData?.alwaysVisible===true||obj.userData?.houseId||Number(obj.renderOrder||0)>=900)return;
+      let node=obj,skip=false;
+      while(node&&node!==worldGroup){if(excluded.has(node)||dynamicName.test(node.name||'')){skip=true;break;}node=node.parent;}
+      if(skip)return;
+      const radius=Number(obj.geometry?.boundingSphere?.radius||0);
+      if(!Number.isFinite(radius)||radius>60)return;
+      distanceCullScale.setFromMatrixScale(obj.matrixWorld);
+      const scale=Math.max(Math.abs(distanceCullScale.x)||1,Math.abs(distanceCullScale.y)||1,Math.abs(distanceCullScale.z)||1);
+      records.push({obj,x:obj.matrixWorld.elements[12],z:obj.matrixWorld.elements[14],r:radius*scale});
+    });
+    world.distanceCullObjects=records;perf.staticCullRegistered=records.length;perf.staticCullActive=false;
+    updateStaticDistanceVisibility();
+  }
+  function updateStaticDistanceVisibility(){
+    const records=world.distanceCullObjects||[];
+    if(!records.length)return;
+    const tier=qualityTier();
+    const range=!perf.mobile||worldFlightHorizon()?Infinity:tier==='low'?115:tier==='balanced'?175:Infinity;
+    if(!Number.isFinite(range)){
+      if(perf.staticCullActive){for(const rec of records){rec.obj.visible=true;rec.obj.userData.otthiDistCulled=false;}perf.staticCullActive=false;perf.staticCulled=0;}
+      return;
+    }
+    perf.staticCullActive=true;
+    const focus=typeof otGamesFocus==='function'?otGamesFocus():player;
+    let culled=0;
+    for(const rec of records){
+      const margin=rec.obj.userData.otthiDistCulled?0:12;
+      const show=Math.hypot(focus.x-rec.x,focus.z-rec.z)<=range+rec.r+margin;
+      rec.obj.visible=show;rec.obj.userData.otthiDistCulled=!show;
+      if(!show)culled++;
+    }
+    perf.staticCulled=culled;
   }
   function updateVisualLOD(){
+    updateStaticDistanceVisibility();
     updateManagedVisualLODs(camera);
     updateManagedOutlineVisibility();
     updateCriticalSurfaceDistanceVisibility();
     updateDynamicEntityVisibility();
     if(typeof updateParkedVehicleVisibility==='function')updateParkedVehicleVisibility();
-    const signRange=qualityTier()==='low'?30:qualityTier()==='high'?58:42;
+    const signRange=qualityTier()==='low'?24:qualityTier()==='high'?58:42;
     for(const sign of world.navigationSigns||[]){
       if(!sign?.group)continue;
       const range=sign.kind==='highway'?signRange+28:signRange;

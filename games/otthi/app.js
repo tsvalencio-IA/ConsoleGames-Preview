@@ -8,7 +8,7 @@
   function regionalRouteVisible(){
     return false;
   }
-  const OTTHI_GAME_WEB_BUILD = '705.28.53-teste-muse.3';
+  const OTTHI_GAME_WEB_BUILD = '705.28.53-teste-muse.4';
   window.OTTHI_GAME_VERSION = 705;
   window.OTTHI_GAME_BUILD = OTTHI_GAME_WEB_BUILD;
   const OTTHI_INDEX_BUILD = document.documentElement?.dataset?.otthiBuild || '';
@@ -191,7 +191,7 @@
     geometryCacheMisses:0
   };
   const OTTHI_VISUAL_QUALITY_PROFILES=Object.freeze({
-    low:Object.freeze({lodDistanceScale:.72,outlineDistance:24,glows:false}),
+    low:Object.freeze({lodDistanceScale:.55,outlineDistance:0,glows:false}),
     balanced:Object.freeze({lodDistanceScale:1,outlineDistance:46,glows:true}),
     high:Object.freeze({lodDistanceScale:1.34,outlineDistance:82,glows:true})
   });
@@ -3786,7 +3786,7 @@
   function createRouteGuide(){if(world.routeGuide)return true;if(!worldGroup||!window.THREE)return false;world.routeGuide=new THREE.Group();world.routeGuide.name='OTTHOS_ROUTE_GUIDE';worldGroup.add(world.routeGuide);const material=mat(0x42eaff,{emissive:0x087fa0,emissiveIntensity:1.45,roughness:.2,transparent:true,opacity:.94});for(let i=0;i<46;i++){const arrow=new THREE.Mesh(new THREE.ConeGeometry(.34,.8,4),material);arrow.rotation.x=Math.PI/2;arrow.visible=false;arrow.frustumCulled=false;world.routeGuide.add(arrow);world.routeArrows.push(arrow);}return true;}
   function updateRouteGuide(force=false){const focus=navigationFocus();if(!createRouteGuide())return;if(!state.waypoint){world.routeArrows.forEach(a=>a.visible=false);world.routePath=[];return;}const routeInfo=routeProgressInfo(world.routePath,focus),offRoute=routeInfo.distance>7;if(force||!world.routePath.length||(offRoute&&performance.now()-world.routeLastBuild>4000)){world.routeLastBuild=performance.now();world.routePath=navigationRoutePoints(focus,state.waypoint);}const visibleRoute=remainingRoute(world.routePath,focus),samples=sampleRoute(visibleRoute,3.15).filter((_,i)=>i>0).slice(0,world.routeArrows.length);world.routeArrows.forEach((arrow,i)=>{const p=samples[i];arrow.visible=!!p;if(!p)return;arrow.position.set(p.x,groundHeightAt(p.x,p.z)+.28,p.z);arrow.rotation.z=-p.angle;arrow.scale.setScalar(i<6?1.2:1);});}
   function miniPoint(x,z,scale,w,h){const focus=navigationFocus();return{x:w/2+(x-focus.x)*scale,y:h*.64-(z-focus.z)*scale};}
-  function miniMapLogicalSize(canvas){const rect=canvas.getBoundingClientRect(),ratio=Math.min(2,window.devicePixelRatio||1),width=Math.max(180,Math.round(rect.width*ratio)),height=Math.max(110,Math.round(rect.height*ratio));if(canvas.width!==width||canvas.height!==height){canvas.width=width;canvas.height=height;}return{w:width,h:height,ratio};}
+  function miniMapLogicalSize(canvas){const rect=canvas.getBoundingClientRect(),ratio=perf.mobile&&qualityTier()==='low'?1:Math.min(2,window.devicePixelRatio||1),width=Math.max(180,Math.round(rect.width*ratio)),height=Math.max(110,Math.round(rect.height*ratio));if(canvas.width!==width||canvas.height!==height){canvas.width=width;canvas.height=height;}return{w:width,h:height,ratio};}
   function miniMapScale(w,h){return clamp(Math.min(w/196,h/122),.72,1.75);}
   function drawMiniMap(){if(typeof inRioMap==='function'&&inRioMap())return;const focus=navigationFocus();
     const canvas=els.miniMapCanvas;if(!canvas)return;const {w,h}=miniMapLogicalSize(canvas),ctx=canvas.getContext('2d'),scale=miniMapScale(w,h);ctx.clearRect(0,0,w,h);ctx.fillStyle='#67c957';ctx.fillRect(0,0,w,h);
@@ -3797,7 +3797,7 @@
     ctx.restore();ctx.fillStyle='rgba(5,20,35,.82)';ctx.fillRect(7,7,25,23);ctx.fillStyle='#fff';ctx.font=`900 ${Math.max(12,Math.round(h*.1))}px system-ui`;ctx.fillText('N',13,24);if(room){ctx.fillStyle='rgba(5,20,35,.78)';ctx.font=`800 ${Math.max(9,Math.round(h*.065))}px system-ui`;const label=`${room.icon||''} ${room.shortName||room.name||''}`;const width=Math.min(w-14,ctx.measureText(label).width+14);ctx.fillRect(7,h-25,width,18);ctx.fillStyle='#fff';ctx.fillText(label,13,h-12);}
     ctx.save();ctx.translate(w/2,h*.64);ctx.rotate(Math.PI-(focus.facing||0));ctx.fillStyle='#1979ed';ctx.strokeStyle='#fff';ctx.lineWidth=2;ctx.beginPath();ctx.moveTo(0,-11);ctx.lineTo(8,8);ctx.lineTo(-8,8);ctx.closePath();ctx.fill();ctx.stroke();ctx.restore();
   }
-  function updateNavigation(dt=0,force=false){const focus=navigationFocus();updateNavigation.acc=(updateNavigation.acc||0)+dt;if(!force&&updateNavigation.acc<.14)return;updateNavigation.acc=0;updateRouteGuide(force);drawMiniMap();if(!els.miniNav)return;if(state.waypoint){const info=routeProgressInfo(world.routePath,focus),dx=info.next.x-focus.x,dz=info.next.z-focus.z,arrival=Math.hypot((state.waypoint.navX??state.waypoint.x)-focus.x,(state.waypoint.navZ??state.waypoint.z)-focus.z);els.miniNavName.textContent=`Rota: ${state.waypoint.name}`;els.miniNavDistance.textContent=arrival<4?'Você chegou!':`${Math.round(info.remaining)} m • ${info.instruction}`;els.miniNavArrow.style.transform=`rotate(${typeof otGames!=='undefined'&&otGames.active?Math.atan2(dx,dz)-otGames.body.yaw:focus.facing-Math.atan2(dx,dz)}rad)`;els.miniNav.classList.add('active');if(arrival<4&&!state.waypoint.arrived){state.waypoint.arrived=true;toast(`Você chegou: ${state.waypoint.name}`,'good',1800);beep(850,90);saveState();}}else{els.miniNavName.textContent='Mapa de Rio Preto';els.miniNavDistance.textContent='Toque para escolher o destino';els.miniNavArrow.style.transform='rotate(0deg)';els.miniNav.classList.remove('active');}}
+  function updateNavigation(dt=0,force=false){const focus=navigationFocus();updateNavigation.acc=(updateNavigation.acc||0)+dt;if(!force&&updateNavigation.acc<(perf.mobile&&qualityTier()==='low'?.25:.14))return;updateNavigation.acc=0;updateRouteGuide(force);drawMiniMap();if(!els.miniNav)return;if(state.waypoint){const info=routeProgressInfo(world.routePath,focus),dx=info.next.x-focus.x,dz=info.next.z-focus.z,arrival=Math.hypot((state.waypoint.navX??state.waypoint.x)-focus.x,(state.waypoint.navZ??state.waypoint.z)-focus.z);els.miniNavName.textContent=`Rota: ${state.waypoint.name}`;els.miniNavDistance.textContent=arrival<4?'Você chegou!':`${Math.round(info.remaining)} m • ${info.instruction}`;els.miniNavArrow.style.transform=`rotate(${typeof otGames!=='undefined'&&otGames.active?Math.atan2(dx,dz)-otGames.body.yaw:focus.facing-Math.atan2(dx,dz)}rad)`;els.miniNav.classList.add('active');if(arrival<4&&!state.waypoint.arrived){state.waypoint.arrived=true;toast(`Você chegou: ${state.waypoint.name}`,'good',1800);beep(850,90);saveState();}}else{els.miniNavName.textContent='Mapa de Rio Preto';els.miniNavDistance.textContent='Toque para escolher o destino';els.miniNavArrow.style.transform='rotate(0deg)';els.miniNav.classList.remove('active');}}
   function routeSvgMarkup(points){const mapped=points.map(p=>worldToMap(p.x,p.z));return `<svg class="map-route" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"><polyline points="${mapped.map(p=>`${p.left},${p.top}`).join(' ')}"/></svg>`;}
   function worldHighwaysSvgMarkup(){return worldRoadsSvgMarkup()+ (WORLD_LAYOUT_V704.highways||[]).map(highway=>{const mapped=(highway.points||[]).map(p=>worldToMap(p.x,p.z));if(highway.closed&&mapped.length)mapped.push(mapped[0]);return `<svg class="map-highway" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" style="position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:1"><polyline points="${mapped.map(p=>`${p.left},${p.top}`).join(' ')}" fill="none" stroke="#202a31" stroke-width="${(100*Number(highway.width||10)/v704WorldSize().w).toFixed(3)}" stroke-linecap="round" stroke-linejoin="round"/><polyline points="${mapped.map(p=>`${p.left},${p.top}`).join(' ')}" fill="none" stroke="#f2cf36" stroke-width=".35" stroke-dasharray="2 1.5"/></svg>`;}).join('');}
 
@@ -4391,11 +4391,11 @@
     // Perfis manuais legados permanecem disponíveis exatamente como antes.
     if(requestedQuality()!=='auto'){
       if(tier==='high')return mobile?1.0:1.35;
-      if(tier==='low') return (mobile?.62:.72)*clamp(Number(perf.renderScale||1),perf.renderScaleMin,1);
+      if(tier==='low') return (mobile?.55:.72)*clamp(Number(perf.renderScale||1),perf.renderScaleMin,1);
       return mobile?.72:1.08;
     }
     // Automático R16.8.1 preserva o perfil visual equilibrado e regula somente a resolução interna.
-    const autoScale=clamp(Number(perf.renderScale||1),perf.renderScaleMin,perf.renderScaleMax),base=mobile?.80:1.08;
+    const autoScale=clamp(Number(perf.renderScale||1),perf.renderScaleMin,perf.renderScaleMax),base=mobile?.70:1.08;
     return base*autoScale;
   }
   function applyAdaptiveRenderSettings(force=false){
@@ -4406,6 +4406,12 @@
     // No automático móvel a iluminação-base não muda: o governor reduz custo por resolução, não por "empobrecer" a cena.
     renderer.toneMappingExposure=requestedQuality()==='auto'&&perf.mobile?.94:tier==='high'?.98:tier==='balanced'?.94:.92;
     if(sunLight){if(!perf.appliedTier){const size=tier==='high'?(perf.mobile?1024:1536):tier==='balanced'?768:512;sunLight.shadow.mapSize.set(size,size);}sunLight.castShadow=tier==='high'&&!perf.mobile;}
+    if(perf.mobile&&camera&&!worldFlightHorizon()){
+      const far=tier==='low'?320:tier==='balanced'?480:700;
+      if(camera.far!==far){camera.far=far;camera.updateProjectionMatrix();}
+      const weather=typeof rioClimate==='undefined'?'clear':rioClimate.kind;
+      if(scene?.fog&&weather==='clear'){const fogNear=tier==='low'?105:tier==='balanced'?165:210,fogFar=tier==='low'?300:tier==='balanced'?450:520;if(scene.fog.near!==fogNear||scene.fog.far!==fogFar){scene.fog.near=fogNear;scene.fog.far=fogFar;}}
+    }
     applyVisualQualityBudget(tier);try{if(worldGroup)lockStableSceneVisibility();}catch{}
     perf.appliedTier=tier;document.body.dataset.renderTier=tier;document.body.dataset.renderGovernor=String(Math.round((perf.renderScale||1)*100));scheduleStableResize(80,true);
   }
@@ -4414,7 +4420,8 @@
     perf.frameAcc+=dt;perf.sampleMs+=dt;perf.simulationSampleAcc+=dt;
     const painted=Number(perf.renderedFrames||0);if(perf.lastSampledPaint===undefined)perf.lastSampledPaint=painted;perf.frameCount+=Math.max(0,painted-perf.lastSampledPaint);perf.lastSampledPaint=painted;
     if(perf.simulationSampleAcc>=1.5){perf.simulationHz=perf.simulationFrames/Math.max(.001,perf.simulationSampleAcc);perf.simulationSampleAcc=0;perf.simulationFrames=0;}
-    if(perf.sampleMs<(perf.mobile?2:3))return;
+    const estimatedFps=perf.frameCount/Math.max(.001,perf.frameAcc);
+    if(perf.sampleMs<(perf.mobile?(estimatedFps<26?.8:2):3))return;
     perf.fps=perf.frameCount/Math.max(.001,perf.frameAcc);perf.frameAcc=0;perf.frameCount=0;perf.sampleMs=0;
     if(requestedQuality()==='high')return;
     const lowRecommendationFps=perf.mobile?26:28,lowProtectionFps=perf.mobile?24:26;
@@ -4426,7 +4433,7 @@
     if(perf.lowSamples>=(perf.mobile||perf.fps<severeFps?1:2)){
       // Proteção normal atua na resolução interna. LOW visual fica reservado para colapso real de desempenho.
       performanceGovernorProtect('fps-pressure',perf.fps<target*.7?1.5:1);perf.lowSamples=0;
-      if(perf.fps<severeFps&&perf.renderScale<=perf.renderScaleMin+.01&&perf.sessionTier!=='low'){
+      if(perf.fps<severeFps&&(perf.fps<16||perf.renderScale<=perf.renderScaleMin+.15)&&perf.sessionTier!=='low'){
         perf.sessionTier=perf.mobile?'low':perf.sessionTier==='high'?'balanced':'low';applyAdaptiveRenderSettings(true);lockStableSceneVisibility();
       }
     }else if(perf.highSamples>=7){
@@ -4440,9 +4447,9 @@
   function performanceDistanceRanges(){
     const tier=qualityTier(),mobile=perf.mobile;
     if(mobile){
-      if(tier==='low')return{critical:52,npc:42,resource:54,enemy:50,crystal:58,animal:48};
+      if(tier==='low')return{critical:44,npc:34,resource:44,enemy:40,crystal:46,animal:38};
       if(tier==='high')return{critical:104,npc:82,resource:98,enemy:92,crystal:104,animal:86};
-      return{critical:74,npc:62,resource:76,enemy:70,crystal:82,animal:66};
+      return{critical:64,npc:50,resource:64,enemy:58,crystal:70,animal:54};
     }
     if(tier==='low')return{critical:88,npc:68,resource:84,enemy:80,crystal:90,animal:74};
     if(tier==='high')return{critical:175,npc:130,resource:155,enemy:145,crystal:165,animal:135};
@@ -4530,14 +4537,70 @@
       if(obj.frustumCulled)enabled++;else bypassed++;
     });
     worldGroup.frustumCulled=false;worldGroup.updateMatrixWorld(true);world.staticRenderObjects=total;perf.cullingEnabled=enabled;perf.cullingBypassed=bypassed;
+    registerStaticDistanceCullObjects();
+  }
+  // O núcleo antigo (casas, district, fazenda, props) não tinha corte por
+  // distância: tudo no frustum até o far era desenhado, mesmo atrás do fog.
+  // Registramos objetos estáticos com posição/raio do freeze e alternamos
+  // visible no passe de LOD. Dinâmicos e visibilidade gerenciada ficam fora.
+  function registerStaticDistanceCullObjects(){
+    if(!worldGroup)return;
+    const excluded=new Set();
+    const addRoot=root=>{if(root)excluded.add(root);};
+    addRoot(playerGroup);addRoot(vehicleVisual);addRoot(toolVisual);addRoot(avatarLayer);
+    addRoot(world.routeGuide);addRoot(world.waypointMarker);addRoot(world.boat?.group);
+    for(const list of [world.npcs,world.enemies,world.animals,world.vehicles,world.buses,world.policeCars,world.fireTrucks,world.ambulances,world.campfires,world.clouds])
+      for(const item of list||[])addRoot(item?.group||item?.mesh||item);
+    for(const ghost of world.ghosts?.values?.()||[])addRoot(ghost);
+    for(const house of world.houses||[]){addRoot(house.front);addRoot(house.roof);for(const item of house.interiorObjects||[])addRoot(item);}
+    for(const item of [...(world.resources||[]),...(world.crystals||[]),...(world.raceCoins||[]),...(world.challengeTokens||[]),...(world.fireballs||[]),...(world.waterSurfaces||[])])
+      addRoot(item?.mesh||item?.group||item);
+    const dynamicName=/npc|vehicle|carro|bus|onibus|metro|trem|train|boat|barco|plane|aviao|heli|balloon|balao|cable|teleferico|ferris|animal|enemy|inimigo|ghost|player|cloud|nuvem|water|agua|route|rota|waypoint|campfire|fogueira|police|policia|ambulance|ambulancia|kart|sport|family|familia|actor|traffic|transito|fireball|sky|ceu|sun|sol/i;
+    const records=[];
+    worldGroup.traverse(obj=>{
+      if(!(obj.isMesh||obj.isLine||obj.isLineSegments||obj.isPoints))return;
+      if(!obj.frustumCulled||obj.isSkinnedMesh||obj.isInstancedMesh)return;
+      if(obj.userData?.alwaysVisible===true||obj.userData?.houseId||Number(obj.renderOrder||0)>=900)return;
+      let node=obj,skip=false;
+      while(node&&node!==worldGroup){if(excluded.has(node)||dynamicName.test(node.name||'')){skip=true;break;}node=node.parent;}
+      if(skip)return;
+      const radius=Number(obj.geometry?.boundingSphere?.radius||0);
+      if(!Number.isFinite(radius)||radius>60)return;
+      distanceCullScale.setFromMatrixScale(obj.matrixWorld);
+      const scale=Math.max(Math.abs(distanceCullScale.x)||1,Math.abs(distanceCullScale.y)||1,Math.abs(distanceCullScale.z)||1);
+      records.push({obj,x:obj.matrixWorld.elements[12],z:obj.matrixWorld.elements[14],r:radius*scale});
+    });
+    world.distanceCullObjects=records;perf.staticCullRegistered=records.length;perf.staticCullActive=false;
+    updateStaticDistanceVisibility();
+  }
+  function updateStaticDistanceVisibility(){
+    const records=world.distanceCullObjects||[];
+    if(!records.length)return;
+    const tier=qualityTier();
+    const range=!perf.mobile||worldFlightHorizon()?Infinity:tier==='low'?115:tier==='balanced'?175:Infinity;
+    if(!Number.isFinite(range)){
+      if(perf.staticCullActive){for(const rec of records){rec.obj.visible=true;rec.obj.userData.otthiDistCulled=false;}perf.staticCullActive=false;perf.staticCulled=0;}
+      return;
+    }
+    perf.staticCullActive=true;
+    const focus=typeof otGamesFocus==='function'?otGamesFocus():player;
+    let culled=0;
+    for(const rec of records){
+      const margin=rec.obj.userData.otthiDistCulled?0:12;
+      const show=Math.hypot(focus.x-rec.x,focus.z-rec.z)<=range+rec.r+margin;
+      rec.obj.visible=show;rec.obj.userData.otthiDistCulled=!show;
+      if(!show)culled++;
+    }
+    perf.staticCulled=culled;
   }
   function updateVisualLOD(){
+    updateStaticDistanceVisibility();
     updateManagedVisualLODs(camera);
     updateManagedOutlineVisibility();
     updateCriticalSurfaceDistanceVisibility();
     updateDynamicEntityVisibility();
     if(typeof updateParkedVehicleVisibility==='function')updateParkedVehicleVisibility();
-    const signRange=qualityTier()==='low'?30:qualityTier()==='high'?58:42;
+    const signRange=qualityTier()==='low'?24:qualityTier()==='high'?58:42;
     for(const sign of world.navigationSigns||[]){
       if(!sign?.group)continue;
       const range=sign.kind==='highway'?signRange+28:signRange;
@@ -4667,13 +4730,13 @@
     } else if(kind==='metal'){
       for(let y=0;y<256;y+=32){ctx.fillStyle=y%64?colors[0]:colors[1];ctx.fillRect(0,y,256,32);ctx.fillStyle='rgba(255,255,255,.14)';ctx.fillRect(0,y,256,3);}for(const x of [10,246])for(let y=14;y<256;y+=42){ctx.fillStyle='#6c7b88';ctx.fillRect(x-3,y-3,6,6);}
     }
-    const tex = new THREE.CanvasTexture(c); tex.magFilter = THREE.NearestFilter; tex.minFilter = THREE.LinearMipmapLinearFilter; tex.generateMipmaps = true; tex.anisotropy = (renderer && renderer.capabilities) ? Math.min(12,renderer.capabilities.getMaxAnisotropy()) : 4; tex.wrapS = tex.wrapT = THREE.RepeatWrapping;tex.encoding=THREE.sRGBEncoding; return tex;
+    const tex = new THREE.CanvasTexture(c); tex.magFilter = THREE.NearestFilter; tex.minFilter = THREE.LinearMipmapLinearFilter; tex.generateMipmaps = true; tex.anisotropy = (renderer && renderer.capabilities) ? Math.min(perf.mobile?(qualityTier()==='low'?1:2):12,renderer.capabilities.getMaxAnisotropy()) : 4; tex.wrapS = tex.wrapT = THREE.RepeatWrapping;tex.encoding=THREE.sRGBEncoding; return tex;
   }
   function professionalTexture(path,kind,colors,repeatX=1,repeatY=1,assetId=''){
     const registryId=`texture:${assetId||String(path).split('/').pop().replace(/\.[^.]+$/,'')}`;
     const texture=canvasTexture(kind,colors);texture.name=`fallback:${path}`;texture.repeat.set(repeatX,repeatY);texture.userData={source:path,status:'fallback',assetId:registryId};
     registerVisualAsset(registryId,texture,{type:'texture',status:'fallback',source:path,kind});
-    const configure=target=>{target.wrapS=target.wrapT=THREE.RepeatWrapping;target.repeat.set(repeatX,repeatY);target.magFilter=THREE.LinearFilter;target.minFilter=THREE.LinearMipmapLinearFilter;target.generateMipmaps=true;target.anisotropy=(renderer&&renderer.capabilities)?Math.min(12,renderer.capabilities.getMaxAnisotropy()):4;if('colorSpace' in target&&THREE.SRGBColorSpace)target.colorSpace=THREE.SRGBColorSpace;else target.encoding=THREE.sRGBEncoding;};configure(texture);
+    const configure=target=>{target.wrapS=target.wrapT=THREE.RepeatWrapping;target.repeat.set(repeatX,repeatY);target.magFilter=THREE.LinearFilter;target.minFilter=THREE.LinearMipmapLinearFilter;target.generateMipmaps=true;target.anisotropy=(renderer&&renderer.capabilities)?Math.min(perf.mobile?(qualityTier()==='low'?1:2):12,renderer.capabilities.getMaxAnisotropy()):4;if('colorSpace' in target&&THREE.SRGBColorSpace)target.colorSpace=THREE.SRGBColorSpace;else target.encoding=THREE.sRGBEncoding;};configure(texture);
     new THREE.TextureLoader().load(path,loaded=>{texture.image=loaded.image;texture.name=path;texture.userData={source:path,status:'loaded',assetId:registryId,width:loaded.image?.naturalWidth||loaded.image?.width||0,height:loaded.image?.naturalHeight||loaded.image?.height||0};configure(texture);texture.needsUpdate=true;updateVisualAsset(registryId,{status:'loaded',width:texture.userData.width,height:texture.userData.height});},undefined,error=>{texture.userData.error=String(error?.message||'load-failed');updateVisualAsset(registryId,{status:'fallback',error:texture.userData.error});console.warn('[OTTHOS] Textura local indisponível; fallback mantido:',path);});
     return texture;
   }
@@ -4724,7 +4787,7 @@
     materials.dark = new THREE.MeshStandardMaterial({ color:0x080b11, roughness:.55, flatShading:true });
     for(const [id,material] of Object.entries(materials))registerVisualAsset(`material:${id}`,material,{type:'material',status:'ready',shared:true});
   }
-  function mat(color, opts = {}) { visualFoundation.mutableMaterialCreates++;return new THREE.MeshStandardMaterial({ color, roughness: opts.roughness ?? .72, metalness: opts.metalness ?? .03, emissive: opts.emissive ?? 0x000000, emissiveIntensity: opts.emissiveIntensity ?? 0, transparent: !!opts.transparent, opacity: opts.opacity ?? 1, flatShading: opts.flatShading ?? true }); }
+  function mat(color, opts = {}) { visualFoundation.mutableMaterialCreates++;return new THREE.MeshStandardMaterial({ color, roughness: opts.roughness ?? .72, metalness: opts.metalness ?? .03, emissive: opts.emissive ?? 0x000000, emissiveIntensity: opts.emissiveIntensity ?? 0, transparent: !!opts.transparent, opacity: opts.opacity ?? 1, flatShading: opts.flatShading ?? false }); }
 
   // V626: cache somente de geometrias e materiais visuais imutáveis.
   // Reduz memória e tempo de criação sem alterar física, colisões ou IDs.
@@ -9153,7 +9216,7 @@
     if(!window.THREE){openModal('Erro ao carregar 3D','<p>A biblioteca Three.js não carregou. Verifique a internet e recarregue a página.</p>');return false;}
     configureWorldPointLightEvaluation();configureHiddenWorldTransforms();
     scene=new THREE.Scene();clock=new THREE.Clock();const initialViewport=viewportMetrics();camera=new THREE.PerspectiveCamera(58,initialViewport.w/initialViewport.h,.05,1200);
-    renderer=new THREE.WebGLRenderer({antialias:qualityTier()==='high'&&!perf.mobile,alpha:false,powerPreference:perf.mobile?'default':'high-performance',precision:'highp',depth:true,stencil:false});renderer.setPixelRatio(Math.min(devicePixelRatio||1,targetDpr()));renderer.setSize(initialViewport.w,initialViewport.h,false);renderer.shadowMap.enabled=qualityTier()==='high'&&!perf.mobile;renderer.shadowMap.type=THREE.PCFSoftShadowMap;renderer.outputEncoding=THREE.sRGBEncoding;renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=.94;els.stage.innerHTML='';els.stage.appendChild(renderer.domElement);renderer.domElement.addEventListener('webglcontextlost',e=>{e.preventDefault();paused=true;toast('A placa gráfica reiniciou. Toque no menu para recarregar o jogo.','bad',5000);});renderer.domElement.addEventListener('webglcontextrestored',()=>{toast('Render restaurado.','good',1800);paused=false;});
+    renderer=new THREE.WebGLRenderer({antialias:qualityTier()==='high'&&!perf.mobile,alpha:false,powerPreference:perf.mobile?'default':'high-performance',precision:perf.mobile?'mediump':'highp',depth:true,stencil:false});renderer.setPixelRatio(Math.min(devicePixelRatio||1,targetDpr()));renderer.setSize(initialViewport.w,initialViewport.h,false);renderer.shadowMap.enabled=qualityTier()==='high'&&!perf.mobile;renderer.shadowMap.type=THREE.PCFSoftShadowMap;renderer.outputEncoding=THREE.sRGBEncoding;renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=.94;els.stage.innerHTML='';els.stage.appendChild(renderer.domElement);renderer.domElement.addEventListener('webglcontextlost',e=>{e.preventDefault();paused=true;toast('A placa gráfica reiniciou. Toque no menu para recarregar o jogo.','bad',5000);});renderer.domElement.addEventListener('webglcontextrestored',()=>{toast('Render restaurado.','good',1800);paused=false;});
     initMaterials();
     scene.add(new THREE.HemisphereLight(0xdff4ff,0x28401f,.72));sunLight=new THREE.DirectionalLight(0xffdf9a,1.28);sunLight.position.set(32,46,24);sunLight.castShadow=qualityTier()==='high'&&!perf.mobile;sunLight.shadow.mapSize.set(qualityTier()==='high'?1024:768,qualityTier()==='high'?1024:768);sunLight.shadow.camera.left=-80;sunLight.shadow.camera.right=80;sunLight.shadow.camera.top=80;sunLight.shadow.camera.bottom=-80;sunLight.shadow.camera.far=160;sunLight.shadow.bias=-.0015;scene.add(sunLight);
     const fill=new THREE.DirectionalLight(0xb9ddff,.16);fill.position.set(-28,20,-18);scene.add(fill); // preenchimento barato (sem sombra) para suavizar o lado escuro dos objetos
@@ -9321,7 +9384,7 @@
     const separateRio=typeof inRioMap==='function'&&inRioMap();
     if(separateRio&&probes.some(([ox,oz,pad])=>rioFootprintBlock(x+ox,z+oz,pad)||rioWaterAt(x+ox,z+oz)))return true;
     const hitBox=c=>probes.some(([ox,oz,pad])=>separateRio?rioBoxContains(c,x+ox,z+oz,pad):Math.abs(x+ox-c.x)<=c.w/2+pad&&Math.abs(z+oz-c.z)<=c.d/2+pad);
-    if(world.colliders.some(c=>!c.disabled&&!(c.houseId&&currentHouse&&c.houseId===currentHouse.id)&&hitBox(c)))return true;
+    if(nearbyWorldColliders(x,z,3.2).some(c=>!c.disabled&&!(c.houseId&&currentHouse&&c.houseId===currentHouse.id)&&hitBox(c)))return true;
     for(const v of world.vehicles||[]){if(v===active||!v.group?.visible)continue;const special=typeof brazilSpecialFootprint==='function'&&(brazilSpecialFootprint(active)||brazilSpecialFootprint(v));if(special?probes.some(([ox,oz,pad])=>{const hit=brazilParkedContains(v,x+ox,z+oz,pad);return hit===null?Math.hypot(x+ox-v.group.position.x,z+oz-v.group.position.z)<1.18+pad:hit;}):Math.hypot(x-v.group.position.x,z-v.group.position.z)<2.05)return true;}
     for(const ghost of world.ghosts?.values?.()||[]){const target=ghost?.userData?.target;if(!target?.vehicle||target.vehicleRole==='passenger'||ghost.userData?.carVisual?.visible===false)continue;if(Math.hypot(x-ghost.position.x,z-ghost.position.z)<2.15)return true;}
     for(const actor of trafficActorList()){if(actor.ref===active)continue;if(Math.hypot(x-actor.group.position.x,z-actor.group.position.z)<(actor.radius||1.5)+1.0)return true;}
@@ -9338,7 +9401,7 @@
       return;
     }
     const radius=.43*playerScaleValue()*(player.crouched?.82:1);
-    for(const c of world.colliders){
+    for(const c of nearbyWorldColliders(player.x,player.z,radius+.6)){
       if(c.disabled)continue;if(c.houseId&&currentHouse&&c.houseId===currentHouse.id)continue;
       if(Math.abs(player.x-c.x)>c.w/2+radius||Math.abs(player.z-c.z)>c.d/2+radius)continue;
       const fromLeft=prevX<=c.x-c.w/2-radius,fromRight=prevX>=c.x+c.w/2+radius,fromTop=prevZ<=c.z-c.d/2-radius,fromBottom=prevZ>=c.z+c.d/2+radius;
@@ -9911,9 +9974,16 @@
   function multiplayerV2ClaimAuthority(){const api=window.OTTHOS_RTDB;if(!api?.claimWorldAuthorityV2||multiplayerV2Runtime.authorityPromise)return;multiplayerV2Runtime.authorityPromise=Promise.resolve(api.claimWorldAuthorityV2()).finally(()=>{multiplayerV2Runtime.authorityPromise=null;});}
   function multiplayerV2PublishWorkshopEvent(){if(typeof workshopMechanicActionSnapshot!=='function'||!window.OTTHOS_RTDB?.sendEventV2)return;const snapshot=workshopMechanicActionSnapshot(),sig=String(snapshot?.workshopActionSig||'');if(!sig||sig===multiplayerV2Runtime.lastWorkshopSig)return;multiplayerV2Runtime.lastWorkshopSig=sig;multiplayerV2Runtime.workshopEventAt=performance.now();window.OTTHOS_RTDB.sendEventV2('workshop-action',snapshot).catch(()=>{});}
   function updateMultiplayerNetworkV2(dt){
-    if(!multiplayerV2Enabled()||!window.OTTHOS_RTDB?.connected?.())return false;const now=performance.now(),payload=multiplayerV2LocalMotionPayload(),key=multiplayerV2MotionKey(payload),moving=Math.hypot(Number(payload.vx||0),Number(payload.vz||0))>.08||Math.abs(Number(payload.vy||0))>.5||!payload.grounded||Math.abs(Number(payload.vehicleSpeed||0))>.08,interval=payload.vehicle?82:moving?82:170,heartbeat=760,changed=key!==multiplayerV2Runtime.lastMotionKey;if((changed&&now-multiplayerV2Runtime.lastMotionAt>=interval)||now-multiplayerV2Runtime.lastMotionAt>=heartbeat){multiplayerV2Runtime.lastMotionAt=now;multiplayerV2Runtime.lastMotionKey=key;window.OTTHOS_RTDB.publishMotionV2(payload,false).catch(()=>{});}
-    if(now-multiplayerV2Runtime.authorityCheckAt>1450){multiplayerV2Runtime.authorityCheckAt=now;multiplayerV2ClaimAuthority();}
-    if(multiplayerV2IsWorldAuthority()&&now-multiplayerV2Runtime.lastWorldAt>220&&typeof sharedWorldCaptureScene==='function'){multiplayerV2Runtime.lastWorldAt=now;window.OTTHOS_RTDB.publishWorldV2(sharedWorldCaptureScene(220),false).catch(()=>{});}
+    if(!multiplayerV2Enabled()||!window.OTTHOS_RTDB?.connected?.())return false;const now=performance.now();
+    // Não montar payload/chave para descartar: a publicação mínima é 82 ms,
+    // então só construímos quando o relógio já permite publicar (gate 60 ms).
+    if(now-multiplayerV2Runtime.lastMotionAt>=60){const payload=multiplayerV2LocalMotionPayload(),key=multiplayerV2MotionKey(payload),moving=Math.hypot(Number(payload.vx||0),Number(payload.vz||0))>.08||Math.abs(Number(payload.vy||0))>.5||!payload.grounded||Math.abs(Number(payload.vehicleSpeed||0))>.08,interval=payload.vehicle?82:moving?82:170,heartbeat=760,changed=key!==multiplayerV2Runtime.lastMotionKey;if((changed&&now-multiplayerV2Runtime.lastMotionAt>=interval)||now-multiplayerV2Runtime.lastMotionAt>=heartbeat){multiplayerV2Runtime.lastMotionAt=now;multiplayerV2Runtime.lastMotionKey=key;window.OTTHOS_RTDB.publishMotionV2(payload,false).catch(()=>{});}}
+    // Sala de teste: mundo compartilhado é desligado; não capturar snapshot
+    // de NPCs/tráfego 4,5x/s para descartar, nem disputar autoridade.
+    if(window.OTTHI_CONFIG?.testMode!==true){
+      if(now-multiplayerV2Runtime.authorityCheckAt>1450){multiplayerV2Runtime.authorityCheckAt=now;multiplayerV2ClaimAuthority();}
+      if(multiplayerV2IsWorldAuthority()&&now-multiplayerV2Runtime.lastWorldAt>220&&typeof sharedWorldCaptureScene==='function'){multiplayerV2Runtime.lastWorldAt=now;window.OTTHOS_RTDB.publishWorldV2(sharedWorldCaptureScene(220),false).catch(()=>{});}
+    }
     multiplayerV2PublishWorkshopEvent();const sport=multiplayerV2SportType();if(sport&&multiplayerV2SportOnline(sport)&&now-multiplayerV2Runtime.sportAuthorityAt>1400&&window.OTTHOS_RTDB?.claimSportAuthorityV2){multiplayerV2Runtime.sportAuthorityAt=now;window.OTTHOS_RTDB.claimSportAuthorityV2(sport).catch(()=>{});}if(sport==='kart'&&multiplayerV2SportOnline(sport)&&!multiplayerV2SportIsHost(sport)&&now-multiplayerV2Runtime.lastSportActionAt>180){const k=SPORTS_V705?.kart,track=k&&typeof v705TrackDistance==='function'?v705TrackDistance(k,player.x,player.z):null;multiplayerV2SendSportInput('kart','progress',{progress:Number(track?.t||0),checkpoint:Number(k?.expected||0),lap:Number(k?.lap||0)},true);}return true;
   }
 
@@ -10542,19 +10612,27 @@
     if(perf.mobile&&requestedQuality()==='auto')return 30;
     return perf.mobile?(qualityTier()==='low'?30:qualityTier()==='balanced'?45:60):60;
   }
-  function targetSimulationFrameRate(){return paused?15:60;}
+  function targetSimulationFrameRate(){
+    if(paused)return 15;
+    // Sob pressão no celular, simular a 30 Hz libera metade da CPU do loop.
+    // Passos de 1/30 já fazem parte do envelope atual do catch-up.
+    if(perf.mobile&&(qualityTier()==='low'||perf.fps<24))return 30;
+    return 60;
+  }
   function advanceWorldFrameSimulation(elapsed){
     // Slow rendered frames must not turn a real minute into a few seconds of
     // driving. Keep normal60Hz steps; under pressure recover at most .6s with
     // bounded steps no larger than the existing30Hz physics interval.
+    const pressured=perf.mobile&&(qualityTier()==='low'||perf.fps<24);
     const time=Number.isFinite(elapsed)?Math.max(0,elapsed):0,interval=Math.max(1/targetSimulationFrameRate(),Math.min(1/30,time/18)),available=Number(perf.loopAcc||0)+time;
-    perf.loopAcc=Math.min(.6,available);perf.catchUpDroppedSeconds=Number(perf.catchUpDroppedSeconds||0)+Math.max(0,available-.6);
+    const backlogCap=pressured?.35:.6;
+    perf.loopAcc=Math.min(backlogCap,available);perf.catchUpDroppedSeconds=Number(perf.catchUpDroppedSeconds||0)+Math.max(0,available-backlogCap);
     // Limit catch-up CPU work, not the physical timestep. Retain the remaining
     // accumulator for later frames, subject to the existing .6s safety cap.
     const now=()=>globalThis.performance?.now?.()??0,workStarted=now();
-    perf.frameBuckets=new Set();let steps=0;while(running&&perf.loopAcc+1e-9>=interval&&steps<18){
+    perf.frameBuckets=new Set();let steps=0;const maxSteps=pressured?10:18,workBudgetMs=pressured?6:12;while(running&&perf.loopAcc+1e-9>=interval&&steps<maxSteps){
       perf.loopAcc=Math.max(0,perf.loopAcc-interval);stepWorldSimulation(interval);steps++;
-      if(now()-workStarted>=12){perf.catchUpBudgetHits=Number(perf.catchUpBudgetHits||0)+1;break;}
+      if(now()-workStarted>=workBudgetMs){perf.catchUpBudgetHits=Number(perf.catchUpBudgetHits||0)+1;break;}
     }
     perf.catchUpStepsMax=Math.max(Number(perf.catchUpStepsMax||0),steps);return steps;
   }
@@ -10575,7 +10653,7 @@
       const before=compact?{x:player.x,z:player.z}:player;
       if(typeof otGames!=='undefined'&&otGames.active)updateOtGames(dt);else updatePlayer(dt);
       if(compact)updateCompactRio(dt,before);
-      if(typeof updateMultiplayerNetworkV2==='function')updateMultiplayerNetworkV2(dt);if(typeof updateMultiplayerRenderV2==='function')updateMultiplayerRenderV2(dt);perf.cameraAcc=Number(perf.cameraAcc||0)+dt;if(typeof updateOtthiWorldEnvironment==='function')updateOtthiWorldEnvironment(dt);if(typeof updateWorldCampaign==='function')updateWorldCampaign(dt);if(typeof updateWorldVenues==='function')updateWorldVenues();perf.expansionAcc=Number(perf.expansionAcc||0)+dt;if(perf.expansionAcc>=1/30){const accumulated=perf.expansionAcc;perf.expansionAcc%=1/30;perf.expansionStep=accumulated-perf.expansionAcc;try{if(typeof updateWorldExpansion==='function')updateWorldExpansion();}finally{perf.expansionStep=0;}}if(typeof updateTrafficVehicleTaking==='function')updateTrafficVehicleTaking();if(typeof updateWorldHeroAdventure==='function')updateWorldHeroAdventure(dt);
+      if(!perf.frameBuckets?.has('mp')){perf.frameBuckets?.add('mp');if(typeof updateMultiplayerNetworkV2==='function')updateMultiplayerNetworkV2(dt);if(typeof updateMultiplayerRenderV2==='function')updateMultiplayerRenderV2(dt);}perf.cameraAcc=Number(perf.cameraAcc||0)+dt;if(typeof updateOtthiWorldEnvironment==='function')updateOtthiWorldEnvironment(dt);if(typeof updateWorldCampaign==='function')updateWorldCampaign(dt);if(typeof updateWorldVenues==='function')updateWorldVenues();perf.expansionAcc=Number(perf.expansionAcc||0)+dt;const expansionRate=tier==='low'?1/10:1/30;if(perf.expansionAcc>=expansionRate&&!(perf.frameBuckets?.has('expansion'))){perf.frameBuckets?.add('expansion');const accumulated=perf.expansionAcc;perf.expansionAcc%=expansionRate;perf.expansionStep=accumulated-perf.expansionAcc;try{if(typeof updateWorldExpansion==='function')updateWorldExpansion();}finally{perf.expansionStep=0;}}if(typeof updateTrafficVehicleTaking==='function')updateTrafficVehicleTaking();if(typeof updateWorldHeroAdventure==='function')updateWorldHeroAdventure(dt);
       if(typeof updateFamilyCarry==='function')updateFamilyCarry();
       if(buildMode)updateBuildPreview();
       if(fishingSession||fishingVisual?.active)updateFishingVisual(dt);
@@ -10585,18 +10663,18 @@
       if(world.fireballs?.length)updateFireballs(dt);
       if(activeRace)updateRace(dt);if(typeof updateCoopVisuals==='function')updateCoopVisuals(dt);if(typeof updateWorldSportsV704==='function')updateWorldSportsV704(dt);if(typeof updateOttoviasHighway==='function')updateOttoviasHighway(dt);
 
-      perf.uiAcc+=dt;const uiRate=tier==='high'?1/20:tier==='balanced'?1/12:1/8;
+      perf.uiAcc+=dt;const uiRate=tier==='high'?1/20:tier==='balanced'?1/12:1/5;
       if(perf.uiAcc>=uiRate&&!(perf.frameBuckets?.has('ui'))){perf.frameBuckets?.add('ui');const step=perf.uiAcc;perf.uiAcc=0;updateCareerMissions();if(typeof updateCoopMissions==='function')updateCoopMissions(step);updateNeeds(step);updateNavigation(step);}
 
-      perf.trafficAcc+=dt;const trafficRate=tier==='high'?1/24:tier==='balanced'?1/15:1/10;
-      if(perf.trafficAcc>=trafficRate&&!(perf.frameBuckets?.has('traffic'))){perf.frameBuckets?.add('traffic');const trafficStep=Math.min(.1,perf.trafficAcc);perf.trafficAcc=Math.max(0,perf.trafficAcc-trafficStep);if(typeof sharedWorldIsAuthority!=='function'||sharedWorldIsAuthority()){const trafficBefore=captureTrafficPositions();updateTransitWorld(trafficStep);perf.trafficTicks++;updatePoliceSystem(trafficStep);updateFireService(trafficStep);resolveTrafficOverlaps(trafficBefore);updateTrafficIncidents(trafficStep);}}
+      perf.trafficAcc+=dt;const trafficRate=tier==='high'?1/24:tier==='balanced'?1/15:1/6;
+      if(perf.trafficAcc>=trafficRate&&!(perf.frameBuckets?.has('traffic'))){perf.frameBuckets?.add('traffic');const trafficStep=Math.min(tier==='low'?.18:.1,perf.trafficAcc);perf.trafficAcc=Math.max(0,perf.trafficAcc-trafficStep);if(typeof sharedWorldIsAuthority!=='function'||sharedWorldIsAuthority()){const trafficBefore=captureTrafficPositions();updateTransitWorld(trafficStep);perf.trafficTicks++;updatePoliceSystem(trafficStep);updateFireService(trafficStep);resolveTrafficOverlaps(trafficBefore);updateTrafficIncidents(trafficStep);}}
 
-      perf.aiAcc+=dt;const aiRate=tier==='high'?1/20:tier==='balanced'?1/14:1/9;
-      if(perf.aiAcc>=aiRate&&!(perf.frameBuckets?.has('ai'))){perf.frameBuckets?.add('ai');const step=Math.min(.11,perf.aiAcc);perf.aiAcc=Math.max(0,perf.aiAcc-step);if(typeof sharedWorldIsAuthority!=='function'||sharedWorldIsAuthority()){updateNPCs(step);perf.aiTicks++;updateNpcSociety(step);}if(!(typeof otGames!=='undefined'&&otGames.active))updateEnemies(step);updateMultiplayer(step);updateLifeActivities(step);if(!(typeof otGames!=='undefined'&&otGames.active))updateAdventure(step);}
+      perf.aiAcc+=dt;const aiRate=tier==='high'?1/20:tier==='balanced'?1/14:1/6;
+      if(perf.aiAcc>=aiRate&&!(perf.frameBuckets?.has('ai'))){perf.frameBuckets?.add('ai');const step=Math.min(tier==='low'?.18:.11,perf.aiAcc);perf.aiAcc=Math.max(0,perf.aiAcc-step);if(typeof sharedWorldIsAuthority!=='function'||sharedWorldIsAuthority()){updateNPCs(step);perf.aiTicks++;updateNpcSociety(step);}if(!(typeof otGames!=='undefined'&&otGames.active))updateEnemies(step);updateMultiplayer(step);updateLifeActivities(step);if(!(typeof otGames!=='undefined'&&otGames.active))updateAdventure(step);}
 
-      perf.lodAcc+=dt;const lodRate=tier==='high'?1/10:tier==='balanced'?1/6:1/4;
+      perf.lodAcc+=dt;const lodRate=tier==='high'?1/10:tier==='balanced'?1/6:1/2.5;
       if(perf.lodAcc>=lodRate&&!(perf.frameBuckets?.has('lod'))){perf.frameBuckets?.add('lod');const step=perf.lodAcc;perf.lodAcc=0;updateVisualLOD(step);}
-      perf.cloudAcc+=dt;const cloudRate=tier==='high'?1/12:tier==='balanced'?1/8:1/5;if(perf.cloudAcc>=cloudRate&&!(perf.frameBuckets?.has('cloud'))){perf.frameBuckets?.add('cloud');const step=perf.cloudAcc;perf.cloudAcc=0;updateClouds(step);}
+      perf.cloudAcc+=dt;const cloudRate=tier==='high'?1/12:tier==='balanced'?1/8:1/2;if(perf.cloudAcc>=cloudRate&&!(perf.frameBuckets?.has('cloud'))){perf.frameBuckets?.add('cloud');const step=perf.cloudAcc;perf.cloudAcc=0;updateClouds(step);}
       perf.modeAuditAcc+=dt;if(perf.modeAuditAcc>=.75){perf.modeAuditAcc=0;ensureViewportCoherence();auditPlayerMode('loop');}
       perf.panelAcc+=dt;if(perf.panelAcc>=1){perf.panelAcc=0;refreshTechnicalPanel();}
     }
@@ -10674,8 +10752,11 @@
     els.stage.addEventListener('wheel',e=>{if(!running||!els.modal.hidden)return;e.preventDefault();cameraZoom=clamp(cameraZoom+Math.sign(e.deltaY)*.9,-4.5,9);state.settings.cameraZoom=+cameraZoom.toFixed(2);},{passive:false});
   }
   let gamepadJump=false,gamepadAction=false,gamepadPower=false,gamepadCrouch=false,gamepadSize=false;
+  let gamepadSeen=false,gamepadPollAt=0;
   function pollGamepad(){
-    const gp=[...(navigator.getGamepads?.()||[])].find(Boolean);
+    // Sem gamepad, checar 2x/s basta; com gamepad, todo passo como antes.
+    if(!gamepadSeen){const nowMs=performance.now();if(nowMs-gamepadPollAt<500)return;gamepadPollAt=nowMs;}
+    const gp=[...(navigator.getGamepads?.()||[])].find(Boolean);gamepadSeen=!!gp;
     if(!gp){input.gamepadX=0;input.gamepadZ=0;input.gamepadActive=false;input.gamepadSprint=false;updateRunUI();return;}
     const ax=gp.axes[0]||0,az=-(gp.axes[1]||0);
     input.gamepadActive=Math.hypot(ax,az)>.16;input.gamepadX=input.gamepadActive?ax:0;input.gamepadZ=input.gamepadActive?az:0;input.gamepadSprint=!!gp.buttons[10]?.pressed;if(mobilityDriverActive()){input.mobilityAccelerate=gp.buttons[7]?.value>.18;input.mobilityBrake=gp.buttons[6]?.value>.18;}updateRunUI();updateMobilityControlLabels();
@@ -11044,7 +11125,7 @@
     const repeat=options.repeat||[1,1];texture.repeat.set(Number(repeat[0]||1),Number(repeat[1]||1));
     texture.magFilter=options.nearest?THREE.NearestFilter:THREE.LinearFilter;
     texture.minFilter=THREE.LinearMipmapLinearFilter;texture.generateMipmaps=true;
-    texture.anisotropy=(renderer&&renderer.capabilities)?Math.min(Number(options.anisotropy||12),renderer.capabilities.getMaxAnisotropy()):4;
+    texture.anisotropy=(renderer&&renderer.capabilities)?Math.min(perf.mobile?(qualityTier()==='low'?1:2):Number(options.anisotropy||12),renderer.capabilities.getMaxAnisotropy()):4;
     if(options.color){if('colorSpace'in texture&&THREE.SRGBColorSpace)texture.colorSpace=THREE.SRGBColorSpace;else texture.encoding=THREE.sRGBEncoding;}
     return texture;
   }
@@ -11074,9 +11155,13 @@
   function applyPbrPack(material,packName,options={}){
     if(!material||!packName)return material;
     const repeat=options.repeat||material.map?.repeat?.toArray?.()||[1,1];
-    material.normalMap=loadWorldTexture(packName,'normal',{repeat});
-    material.roughnessMap=loadWorldTexture(packName,'roughness',{repeat});
-    material.aoMap=loadWorldTexture(packName,'ao',{repeat});
+    // Econômica mobile: só basecolor. Normal/roughness/AO são 3 amostras
+    // extras por fragmento em tela cheia, sem ganho visível em tela pequena.
+    if(!(perf.mobile&&qualityTier()==='low')){
+      material.normalMap=loadWorldTexture(packName,'normal',{repeat});
+      material.roughnessMap=loadWorldTexture(packName,'roughness',{repeat});
+      material.aoMap=loadWorldTexture(packName,'ao',{repeat});
+    }
     if(options.replaceBase!==false)material.map=loadWorldTexture(packName,'basecolor',{repeat,color:true,nearest:!!options.nearest});
     if(options.emissive){material.emissiveMap=loadWorldTexture(packName,'emissive',{repeat});material.emissive=material.emissive||new THREE.Color(options.emissiveColor||0xffffff);material.emissiveIntensity=Number(options.emissiveIntensity||.18);}
     material.normalScale?.set?.(Number(options.normalScale||.6),Number(options.normalScale||.6));
@@ -11100,7 +11185,7 @@
       // r128 bounds describe the base geometry, not the distributed instances.
       // Material upgrades must preserve the visibility decisions made at creation.
       object.receiveShadow=true;object.frustumCulled=object.frustumCulled&&!object.isInstancedMesh&&object.userData?.criticalSurface!==true;
-      const list=Array.isArray(object.material)?object.material:[object.material];for(const material of list){if(!material)continue;material.dithering=true;if(material.map)configureWorldTexture(material.map,{repeat:material.map.repeat?.toArray?.()||[1,1],color:true});}
+      const list=Array.isArray(object.material)?object.material:[object.material];for(const material of list){if(!material)continue;material.dithering=!(perf.mobile&&qualityTier()==='low');if(material.map)configureWorldTexture(material.map,{repeat:material.map.repeat?.toArray?.()||[1,1],color:true});}
       count++;
     });
     otthiWorldRuntime.stats.enhancedMeshes=count;return count;
@@ -13265,9 +13350,17 @@ function build(T,key,H){
   function campaignEnsure(){
     if(!running||!worldGroup||!scene)return;
     if(worldCampaign.initialized){
-      for(const item of worldCampaign.landmarks)if(item.root.parent!==worldGroup)worldGroup.add(item.root);
-      if(worldCampaign.aircraft?.parent!==worldGroup&&worldCampaign.aircraft)worldGroup.add(worldCampaign.aircraft);
-      if(typeof world!=='undefined')for(const c of worldCampaign.colliders||[])if(!world.colliders.includes(c))world.colliders.push(c);
+      // Ensure roda a cada passo: sem o guard abaixo eram ~20 includes()
+      // lineares sobre milhares de colliders por passo, sem efeito útil.
+      if(worldCampaign.ensureWorldGroup!==worldGroup){
+        worldCampaign.ensureWorldGroup=worldGroup;
+        for(const item of worldCampaign.landmarks)if(item.root.parent!==worldGroup)worldGroup.add(item.root);
+        if(worldCampaign.aircraft?.parent!==worldGroup&&worldCampaign.aircraft)worldGroup.add(worldCampaign.aircraft);
+      }
+      if(typeof world!=='undefined'&&worldCampaign.collidersRegisteredFor!==world.colliders){
+        worldCampaign.collidersRegisteredFor=world.colliders;
+        for(const c of worldCampaign.colliders||[])if(!world.colliders.includes(c))world.colliders.push(c);
+      }
       return;
     }
     campaignStyle();
@@ -13400,9 +13493,12 @@ function build(T,key,H){
   }
   function updateWorldCampaign(dt){
     if(OT_CHILD_WORLD)worldCampaign.mission=null;
-    campaignEnsure();document.body.classList.toggle('campaign-operation-active',!!worldCampaign.mission);if(!worldCampaign.initialized||paused)return;
+    campaignEnsure();
+    const operationActive=!!worldCampaign.mission;
+    if(worldCampaign.operationClass!==operationActive){worldCampaign.operationClass=operationActive;document.body.classList.toggle('campaign-operation-active',operationActive);}
+    if(!worldCampaign.initialized||paused)return;
     const focus=otGames.active?otGames.body:player;
-    for(const item of worldCampaign.landmarks)item.root.visible=campaignDist(focus,item.site)<240;
+    if(performance.now()-Number(worldCampaign.landmarkVisAt||0)>=250){worldCampaign.landmarkVisAt=performance.now();for(const item of worldCampaign.landmarks)item.root.visible=campaignDist(focus,item.site)<240;}
     campaignSyncAircraft();
     const m=worldCampaign.mission,g=otGames;
     if(m){
@@ -13588,10 +13684,14 @@ function build(T,key,H){
   }
   function venueEnsure(){
     if(!running||!worldGroup)return;
-    if(worldVenues.ready){for(const {root}of worldVenues.landmarks)if(root.parent!==worldGroup)worldGroup.add(root);for(const c of worldVenues.colliders||[])if(!world.colliders.includes(c))world.colliders.push(c);return;}
+    if(worldVenues.ready){
+      if(worldVenues.ensureWorldGroup!==worldGroup){worldVenues.ensureWorldGroup=worldGroup;for(const {root}of worldVenues.landmarks)if(root.parent!==worldGroup)worldGroup.add(root);}
+      if(worldVenues.collidersRegisteredFor!==world.colliders){worldVenues.collidersRegisteredFor=world.colliders;for(const c of worldVenues.colliders||[])if(!world.colliders.includes(c))world.colliders.push(c);}
+      return;
+    }
     Object.values(WORLD_LAYOUT_V704.activityVenues).forEach(venueDraw);world.navCache?.clear?.();worldVenues.ready=true;
   }
-  function updateWorldVenues(){venueEnsure();for(const {root,venue}of worldVenues.landmarks)root.visible=Math.hypot(otGamesFocus().x-venue.x,otGamesFocus().z-venue.z)<170;}
+  function updateWorldVenues(){venueEnsure();if(performance.now()-Number(worldVenues.visAt||0)<250)return;worldVenues.visAt=performance.now();const focus=otGamesFocus();for(const {root,venue}of worldVenues.landmarks)root.visible=Math.hypot(focus.x-venue.x,focus.z-venue.z)<170;}
   function venueRecordKey(){return 'thia:otthi:venues:v1:'+(state.profile?.playerId||'local');}
   function venueRecords(){try{return JSON.parse(safeLocalGet(venueRecordKey())||'{}')||{};}catch{return {};}}
   function venueClose(){

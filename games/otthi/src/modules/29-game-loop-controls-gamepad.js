@@ -239,19 +239,27 @@
     if(perf.mobile&&requestedQuality()==='auto')return 30;
     return perf.mobile?(qualityTier()==='low'?30:qualityTier()==='balanced'?45:60):60;
   }
-  function targetSimulationFrameRate(){return paused?15:60;}
+  function targetSimulationFrameRate(){
+    if(paused)return 15;
+    // Sob pressão no celular, simular a 30 Hz libera metade da CPU do loop.
+    // Passos de 1/30 já fazem parte do envelope atual do catch-up.
+    if(perf.mobile&&(qualityTier()==='low'||perf.fps<24))return 30;
+    return 60;
+  }
   function advanceWorldFrameSimulation(elapsed){
     // Slow rendered frames must not turn a real minute into a few seconds of
     // driving. Keep normal60Hz steps; under pressure recover at most .6s with
     // bounded steps no larger than the existing30Hz physics interval.
+    const pressured=perf.mobile&&(qualityTier()==='low'||perf.fps<24);
     const time=Number.isFinite(elapsed)?Math.max(0,elapsed):0,interval=Math.max(1/targetSimulationFrameRate(),Math.min(1/30,time/18)),available=Number(perf.loopAcc||0)+time;
-    perf.loopAcc=Math.min(.6,available);perf.catchUpDroppedSeconds=Number(perf.catchUpDroppedSeconds||0)+Math.max(0,available-.6);
+    const backlogCap=pressured?.35:.6;
+    perf.loopAcc=Math.min(backlogCap,available);perf.catchUpDroppedSeconds=Number(perf.catchUpDroppedSeconds||0)+Math.max(0,available-backlogCap);
     // Limit catch-up CPU work, not the physical timestep. Retain the remaining
     // accumulator for later frames, subject to the existing .6s safety cap.
     const now=()=>globalThis.performance?.now?.()??0,workStarted=now();
-    perf.frameBuckets=new Set();let steps=0;while(running&&perf.loopAcc+1e-9>=interval&&steps<18){
+    perf.frameBuckets=new Set();let steps=0;const maxSteps=pressured?10:18,workBudgetMs=pressured?6:12;while(running&&perf.loopAcc+1e-9>=interval&&steps<maxSteps){
       perf.loopAcc=Math.max(0,perf.loopAcc-interval);stepWorldSimulation(interval);steps++;
-      if(now()-workStarted>=12){perf.catchUpBudgetHits=Number(perf.catchUpBudgetHits||0)+1;break;}
+      if(now()-workStarted>=workBudgetMs){perf.catchUpBudgetHits=Number(perf.catchUpBudgetHits||0)+1;break;}
     }
     perf.catchUpStepsMax=Math.max(Number(perf.catchUpStepsMax||0),steps);return steps;
   }
@@ -272,7 +280,7 @@
       const before=compact?{x:player.x,z:player.z}:player;
       if(typeof otGames!=='undefined'&&otGames.active)updateOtGames(dt);else updatePlayer(dt);
       if(compact)updateCompactRio(dt,before);
-      if(typeof updateMultiplayerNetworkV2==='function')updateMultiplayerNetworkV2(dt);if(typeof updateMultiplayerRenderV2==='function')updateMultiplayerRenderV2(dt);perf.cameraAcc=Number(perf.cameraAcc||0)+dt;if(typeof updateOtthiWorldEnvironment==='function')updateOtthiWorldEnvironment(dt);if(typeof updateWorldCampaign==='function')updateWorldCampaign(dt);if(typeof updateWorldVenues==='function')updateWorldVenues();perf.expansionAcc=Number(perf.expansionAcc||0)+dt;if(perf.expansionAcc>=1/30){const accumulated=perf.expansionAcc;perf.expansionAcc%=1/30;perf.expansionStep=accumulated-perf.expansionAcc;try{if(typeof updateWorldExpansion==='function')updateWorldExpansion();}finally{perf.expansionStep=0;}}if(typeof updateTrafficVehicleTaking==='function')updateTrafficVehicleTaking();if(typeof updateWorldHeroAdventure==='function')updateWorldHeroAdventure(dt);
+      if(!perf.frameBuckets?.has('mp')){perf.frameBuckets?.add('mp');if(typeof updateMultiplayerNetworkV2==='function')updateMultiplayerNetworkV2(dt);if(typeof updateMultiplayerRenderV2==='function')updateMultiplayerRenderV2(dt);}perf.cameraAcc=Number(perf.cameraAcc||0)+dt;if(typeof updateOtthiWorldEnvironment==='function')updateOtthiWorldEnvironment(dt);if(typeof updateWorldCampaign==='function')updateWorldCampaign(dt);if(typeof updateWorldVenues==='function')updateWorldVenues();perf.expansionAcc=Number(perf.expansionAcc||0)+dt;const expansionRate=tier==='low'?1/10:1/30;if(perf.expansionAcc>=expansionRate&&!(perf.frameBuckets?.has('expansion'))){perf.frameBuckets?.add('expansion');const accumulated=perf.expansionAcc;perf.expansionAcc%=expansionRate;perf.expansionStep=accumulated-perf.expansionAcc;try{if(typeof updateWorldExpansion==='function')updateWorldExpansion();}finally{perf.expansionStep=0;}}if(typeof updateTrafficVehicleTaking==='function')updateTrafficVehicleTaking();if(typeof updateWorldHeroAdventure==='function')updateWorldHeroAdventure(dt);
       if(typeof updateFamilyCarry==='function')updateFamilyCarry();
       if(buildMode)updateBuildPreview();
       if(fishingSession||fishingVisual?.active)updateFishingVisual(dt);
@@ -282,18 +290,18 @@
       if(world.fireballs?.length)updateFireballs(dt);
       if(activeRace)updateRace(dt);if(typeof updateCoopVisuals==='function')updateCoopVisuals(dt);if(typeof updateWorldSportsV704==='function')updateWorldSportsV704(dt);if(typeof updateOttoviasHighway==='function')updateOttoviasHighway(dt);
 
-      perf.uiAcc+=dt;const uiRate=tier==='high'?1/20:tier==='balanced'?1/12:1/8;
+      perf.uiAcc+=dt;const uiRate=tier==='high'?1/20:tier==='balanced'?1/12:1/5;
       if(perf.uiAcc>=uiRate&&!(perf.frameBuckets?.has('ui'))){perf.frameBuckets?.add('ui');const step=perf.uiAcc;perf.uiAcc=0;updateCareerMissions();if(typeof updateCoopMissions==='function')updateCoopMissions(step);updateNeeds(step);updateNavigation(step);}
 
-      perf.trafficAcc+=dt;const trafficRate=tier==='high'?1/24:tier==='balanced'?1/15:1/10;
-      if(perf.trafficAcc>=trafficRate&&!(perf.frameBuckets?.has('traffic'))){perf.frameBuckets?.add('traffic');const trafficStep=Math.min(.1,perf.trafficAcc);perf.trafficAcc=Math.max(0,perf.trafficAcc-trafficStep);if(typeof sharedWorldIsAuthority!=='function'||sharedWorldIsAuthority()){const trafficBefore=captureTrafficPositions();updateTransitWorld(trafficStep);perf.trafficTicks++;updatePoliceSystem(trafficStep);updateFireService(trafficStep);resolveTrafficOverlaps(trafficBefore);updateTrafficIncidents(trafficStep);}}
+      perf.trafficAcc+=dt;const trafficRate=tier==='high'?1/24:tier==='balanced'?1/15:1/6;
+      if(perf.trafficAcc>=trafficRate&&!(perf.frameBuckets?.has('traffic'))){perf.frameBuckets?.add('traffic');const trafficStep=Math.min(tier==='low'?.18:.1,perf.trafficAcc);perf.trafficAcc=Math.max(0,perf.trafficAcc-trafficStep);if(typeof sharedWorldIsAuthority!=='function'||sharedWorldIsAuthority()){const trafficBefore=captureTrafficPositions();updateTransitWorld(trafficStep);perf.trafficTicks++;updatePoliceSystem(trafficStep);updateFireService(trafficStep);resolveTrafficOverlaps(trafficBefore);updateTrafficIncidents(trafficStep);}}
 
-      perf.aiAcc+=dt;const aiRate=tier==='high'?1/20:tier==='balanced'?1/14:1/9;
-      if(perf.aiAcc>=aiRate&&!(perf.frameBuckets?.has('ai'))){perf.frameBuckets?.add('ai');const step=Math.min(.11,perf.aiAcc);perf.aiAcc=Math.max(0,perf.aiAcc-step);if(typeof sharedWorldIsAuthority!=='function'||sharedWorldIsAuthority()){updateNPCs(step);perf.aiTicks++;updateNpcSociety(step);}if(!(typeof otGames!=='undefined'&&otGames.active))updateEnemies(step);updateMultiplayer(step);updateLifeActivities(step);if(!(typeof otGames!=='undefined'&&otGames.active))updateAdventure(step);}
+      perf.aiAcc+=dt;const aiRate=tier==='high'?1/20:tier==='balanced'?1/14:1/6;
+      if(perf.aiAcc>=aiRate&&!(perf.frameBuckets?.has('ai'))){perf.frameBuckets?.add('ai');const step=Math.min(tier==='low'?.18:.11,perf.aiAcc);perf.aiAcc=Math.max(0,perf.aiAcc-step);if(typeof sharedWorldIsAuthority!=='function'||sharedWorldIsAuthority()){updateNPCs(step);perf.aiTicks++;updateNpcSociety(step);}if(!(typeof otGames!=='undefined'&&otGames.active))updateEnemies(step);updateMultiplayer(step);updateLifeActivities(step);if(!(typeof otGames!=='undefined'&&otGames.active))updateAdventure(step);}
 
-      perf.lodAcc+=dt;const lodRate=tier==='high'?1/10:tier==='balanced'?1/6:1/4;
+      perf.lodAcc+=dt;const lodRate=tier==='high'?1/10:tier==='balanced'?1/6:1/2.5;
       if(perf.lodAcc>=lodRate&&!(perf.frameBuckets?.has('lod'))){perf.frameBuckets?.add('lod');const step=perf.lodAcc;perf.lodAcc=0;updateVisualLOD(step);}
-      perf.cloudAcc+=dt;const cloudRate=tier==='high'?1/12:tier==='balanced'?1/8:1/5;if(perf.cloudAcc>=cloudRate&&!(perf.frameBuckets?.has('cloud'))){perf.frameBuckets?.add('cloud');const step=perf.cloudAcc;perf.cloudAcc=0;updateClouds(step);}
+      perf.cloudAcc+=dt;const cloudRate=tier==='high'?1/12:tier==='balanced'?1/8:1/2;if(perf.cloudAcc>=cloudRate&&!(perf.frameBuckets?.has('cloud'))){perf.frameBuckets?.add('cloud');const step=perf.cloudAcc;perf.cloudAcc=0;updateClouds(step);}
       perf.modeAuditAcc+=dt;if(perf.modeAuditAcc>=.75){perf.modeAuditAcc=0;ensureViewportCoherence();auditPlayerMode('loop');}
       perf.panelAcc+=dt;if(perf.panelAcc>=1){perf.panelAcc=0;refreshTechnicalPanel();}
     }
@@ -371,8 +379,11 @@
     els.stage.addEventListener('wheel',e=>{if(!running||!els.modal.hidden)return;e.preventDefault();cameraZoom=clamp(cameraZoom+Math.sign(e.deltaY)*.9,-4.5,9);state.settings.cameraZoom=+cameraZoom.toFixed(2);},{passive:false});
   }
   let gamepadJump=false,gamepadAction=false,gamepadPower=false,gamepadCrouch=false,gamepadSize=false;
+  let gamepadSeen=false,gamepadPollAt=0;
   function pollGamepad(){
-    const gp=[...(navigator.getGamepads?.()||[])].find(Boolean);
+    // Sem gamepad, checar 2x/s basta; com gamepad, todo passo como antes.
+    if(!gamepadSeen){const nowMs=performance.now();if(nowMs-gamepadPollAt<500)return;gamepadPollAt=nowMs;}
+    const gp=[...(navigator.getGamepads?.()||[])].find(Boolean);gamepadSeen=!!gp;
     if(!gp){input.gamepadX=0;input.gamepadZ=0;input.gamepadActive=false;input.gamepadSprint=false;updateRunUI();return;}
     const ax=gp.axes[0]||0,az=-(gp.axes[1]||0);
     input.gamepadActive=Math.hypot(ax,az)>.16;input.gamepadX=input.gamepadActive?ax:0;input.gamepadZ=input.gamepadActive?az:0;input.gamepadSprint=!!gp.buttons[10]?.pressed;if(mobilityDriverActive()){input.mobilityAccelerate=gp.buttons[7]?.value>.18;input.mobilityBrake=gp.buttons[6]?.value>.18;}updateRunUI();updateMobilityControlLabels();

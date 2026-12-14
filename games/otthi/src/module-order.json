@@ -1,20 +1,20 @@
 {
   "version": 705,
-  "build": "705.28.53-teste-muse.3",
+  "build": "705.28.53-teste-muse.4",
   "javascript": [
     {
       "file": "src/modules/00-runtime-foundation.js",
       "startLine": 4,
       "endLine": 49,
       "description": "Runtime, utilitários, versão, storage e chaves de migração",
-      "sha256Body": "4ff951f14bb708adad7e13dbb60609c5b30b5ff142cff120c73b3a0e14080cf1"
+      "sha256Body": "e403437a4c206b6a9fdd368b29ed45441fc747a3278ae30a93333cfed8533609"
     },
     {
       "file": "src/modules/00a-visual-foundation-avatar-v2.js",
       "startLine": 51,
       "endLine": 367,
       "description": "Registro central de assets, LOD gerenciado, orçamento visual e esquema de avatar V2",
-      "sha256Body": "b2d17d26cfc03d346f00c5270e15cdd0b7b5490d295e23e32c0e6af3453b4261"
+      "sha256Body": "4d9dbc331395aa90997968385f99008016603dcc28552dbf37e1faed4fb89a8a"
     },
     {
       "file": "src/modules/81-rio-wardrobe.js",
@@ -94,7 +94,7 @@
       "startLine": 1456,
       "endLine": 1604,
       "description": "Rotas, trânsito, grafo, GPS e minimapa",
-      "sha256Body": "b2bd6fd48fbd47040cc98c5443e1a296c9f3190533f98bfee49fae98283ef66a"
+      "sha256Body": "9c18af84feb22758303dd5fe1417149a211391d28b13d208be3a92e47a87f090"
     },
     {
       "file": "src/modules/08-map-parent-settings.js",
@@ -115,7 +115,7 @@
       "startLine": 1808,
       "endLine": 2074,
       "description": "Responsividade, AR, modos, qualidade, LOD e diagnóstico",
-      "sha256Body": "667d395f4c27fbbe15b9c5171c14b1fcd8d4e123202036e6d846fec81bf870f6"
+      "sha256Body": "c43cbf1876f4a4f1dc0d4aa0bcc0af98468ef98db3bffa5a20f9b2a7138f1841"
     },
     {
       "file": "src/modules/10-player-skills.js",
@@ -129,7 +129,7 @@
       "startLine": 2145,
       "endLine": 2512,
       "description": "Texturas, materiais, geometria, personagem e avatar 3D",
-      "sha256Body": "98f30a4a679e630f777ada6abcceb2e57fdc6f91113020a21ef7e2be4b609332"
+      "sha256Body": "9738db89c1b83e466523b3752a702ee3f50e8e839491aaadc9a6c555d0491a50"
     },
     {
       "file": "src/modules/12-world-resources-nature.js",
@@ -248,7 +248,7 @@
       "startLine": 4495,
       "endLine": 4635,
       "description": "Three.js, qualidade, viewport, resize, posição segura e colisões",
-      "sha256Body": "403bcc5879598e013832a67a610971702210a5664334142e9d3f107c811841b7"
+      "sha256Body": "79df1b604f79d374d7b89b5b07960c70b401885e8891a469dae14fbb0670f639"
     },
     {
       "file": "src/modules/26-input-player-physics.js",
@@ -269,7 +269,7 @@
       "startLine": 0,
       "endLine": 0,
       "description": "Multiplayer Core V2: movimento interpolado, autoridade, eventos e partidas autoritativas",
-      "sha256Body": "d5aa528eacafed8c3bc1e7c3fea0e6d8d9005e4da58b8fc1fce0e050a7e181c6"
+      "sha256Body": "cf810a95a319872276edc287def11da4620cb66f2cc3bf6b9c60b482c1769410"
     },
     {
       "file": "src/modules/28-multiplayer-social-online.js",
@@ -290,7 +290,7 @@
       "startLine": 5124,
       "endLine": 5238,
       "description": "Loop principal, controles, gamepad e início do jogo",
-      "sha256Body": "4ca4536f50f6a20f3b879140719e63626638c99ae6ca5359d6567a6140abadd7"
+      "sha256Body": "97cf1462c4e381395bbe76d39fdc5627fcded5875665ee9ac73ff93bd3016868"
     },
     {
       "file": "src/modules/30-pause-tests-public-api-bootstrap.js",
@@ -311,7 +311,7 @@
       "startLine": 5680,
       "endLine": 5801,
       "description": "Fundação OTTHI World, PBR local, diagnóstico e painel das cinco etapas",
-      "sha256Body": "daf0cb628ca5b75c6b00f5c62dd815b4bb10e2bf3c8f594f66babff0d9ffaa85"
+      "sha256Body": "e38563aaa92c57a2e0de899aab65b5b38315bacc5d7e449d5e19d2176b6721ce"
     },
     {
       "file": "src/modules/34-avatar-studio-professional-v3.js",
@@ -402,7 +402,7 @@
       "startLine": 0,
       "endLine": 0,
       "description": "Mundo unificado: bases reais, operações no norte e retorno físico",
-      "sha256Body": "9c4ce58253977884451c93f8bb5cc3cfbf6255ed6f0b1b73c9006fff232b3893"
+      "sha256Body": "8bfacc90536becb9f608a0cdde92723dd256ff40747dd56a16ad4ce612735c38"
     },
     {
       "file": "src/modules/44-world-rhythm.js",
@@ -416,7 +416,7 @@
       "startLine": 0,
       "endLine": 0,
       "description": "Academias físicas, jogos originais e retorno ao bairro",
-      "sha256Body": "a12af1a01bb5a77d92629b779aa06d0886f265ffc54e272112214626f58daf35"
+      "sha256Body": "816ffd437eded0be8c14841fe7d358b995220db3bb529746bfe31c75afede310"
     },
     {
       "file": "src/modules/46-world-cities-and-racers.js",
@@ -935,7 +935,7 @@
     {
       "file": "src/styles/26-world-mobile-controls.css",
       "description": "Reserved mobile control zones and native HUD composition",
-      "sha256Body": "e01d1830538fd6f182c7b04e8b6869c223e5b7a8a13f42e7703b90f54ca2be8e"
+      "sha256Body": "53c3ac9c85518141d828f243643ef25b18fab29be31ef825f0b6aeef88c9a264"
     },
     {
       "file": "src/styles/27-world-phone.css",

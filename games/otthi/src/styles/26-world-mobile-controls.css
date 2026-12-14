@@ -40,3 +40,16 @@ body:is(.ui-portrait,.ui-landscape).otthi-v705-world .primary-actions .round spa
   max-width:100%!important;white-space:nowrap!important;overflow-wrap:normal!important;word-break:normal!important;
   font-size:clamp(8px,calc(var(--action) * .18),10px)!important;line-height:1.1!important;
 }
+
+/* teste-muse.4: Econômica/coarse não paga composição em tela cheia.
+   Filtro no canvas, tint radial, blur residual e animações de filter
+   forçavam repaint/composição a cada frame sobre o WebGL. */
+@media (pointer:coarse) {
+  body[data-render-tier="low"] .stage canvas{filter:none!important}
+  body[data-render-tier="low"] .screen-tint{display:none!important}
+  body[data-render-tier="low"] #game :is(.game-hud,.mission-card,.identity-box,.needs-box,.currency-box,.mini-nav,.quick-bar,.secondary-actions,.boat-activity-panel,.transit-activity-panel){
+    -webkit-backdrop-filter:none!important;
+    backdrop-filter:none!important;
+  }
+  body[data-render-tier="low"] #game :is(.action.pulse,.mini-nav.active>i){animation:none!important}
+}

@@ -41,10 +41,14 @@
   }
   function venueEnsure(){
     if(!running||!worldGroup)return;
-    if(worldVenues.ready){for(const {root}of worldVenues.landmarks)if(root.parent!==worldGroup)worldGroup.add(root);for(const c of worldVenues.colliders||[])if(!world.colliders.includes(c))world.colliders.push(c);return;}
+    if(worldVenues.ready){
+      if(worldVenues.ensureWorldGroup!==worldGroup){worldVenues.ensureWorldGroup=worldGroup;for(const {root}of worldVenues.landmarks)if(root.parent!==worldGroup)worldGroup.add(root);}
+      if(worldVenues.collidersRegisteredFor!==world.colliders){worldVenues.collidersRegisteredFor=world.colliders;for(const c of worldVenues.colliders||[])if(!world.colliders.includes(c))world.colliders.push(c);}
+      return;
+    }
     Object.values(WORLD_LAYOUT_V704.activityVenues).forEach(venueDraw);world.navCache?.clear?.();worldVenues.ready=true;
   }
-  function updateWorldVenues(){venueEnsure();for(const {root,venue}of worldVenues.landmarks)root.visible=Math.hypot(otGamesFocus().x-venue.x,otGamesFocus().z-venue.z)<170;}
+  function updateWorldVenues(){venueEnsure();if(performance.now()-Number(worldVenues.visAt||0)<250)return;worldVenues.visAt=performance.now();const focus=otGamesFocus();for(const {root,venue}of worldVenues.landmarks)root.visible=Math.hypot(focus.x-venue.x,focus.z-venue.z)<170;}
   function venueRecordKey(){return 'thia:otthi:venues:v1:'+(state.profile?.playerId||'local');}
   function venueRecords(){try{return JSON.parse(safeLocalGet(venueRecordKey())||'{}')||{};}catch{return {};}}
   function venueClose(){
