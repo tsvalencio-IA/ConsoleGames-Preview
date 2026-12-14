@@ -1,0 +1,106 @@
+diff --git a/games/otthi/src/modules/26-input-player-physics.js b/games/otthi/src/modules/26-input-player-physics.js
+index 081438e..1ccf104 100644
+--- a/games/otthi/src/modules/26-input-player-physics.js
++++ b/games/otthi/src/modules/26-input-player-physics.js
+@@ -8,18 +8,46 @@
+  * Não deve ser carregado diretamente por index.html.
+  */
+ // @otthi-module-body
+-  function resolveMovementInput(){
++  // Short presses can begin and end before the next simulation step.
++  let pendingFootMovement=null;
++  function footMovementBufferAllowed(){
++    return running&&!paused&&!document.hidden&&els.modal.hidden&&!player.vehicle&&!player.boating&&!player.transit.mode&&
++      !fishingSession&&!fishingVisual?.active&&!(typeof otGames!=='undefined'&&otGames.active)&&
++      !(typeof SPORTS_V705!=='undefined'&&SPORTS_V705.active)&&!(activeRace?.type==='rio-street'&&activeRace.countdown>0);
++  }
++  function rememberFootMovement(source,x,z){
++    if(!footMovementBufferAllowed()||Math.hypot(x,z)<.16)return;
++    pendingFootMovement={source,x,z,expires:performance.now()+240,left:.05};
++  }
++  function clearFootMovement(source){
++    if(!source||pendingFootMovement?.source===source)pendingFootMovement=null;
++  }
++  function movementFromKeys(){
++
+     const left=input.keys.has('ArrowLeft')||input.keys.has('KeyA');
+     const right=input.keys.has('ArrowRight')||input.keys.has('KeyD');
+     const up=input.keys.has('ArrowUp')||input.keys.has('KeyW');
+     const down=input.keys.has('ArrowDown')||input.keys.has('KeyS');
+     const keyboardX=(right?1:0)-(left?1:0);
+     const keyboardZ=(up?1:0)-(down?1:0);
++    return {x:keyboardX,z:keyboardZ};
++  }
++  function rememberKeyboardMovement(code){
++    if(!['ArrowLeft','KeyA','ArrowRight','KeyD','ArrowUp','KeyW','ArrowDown','KeyS'].includes(code))return;
++    const {x,z}=movementFromKeys();clearFootMovement('keyboard');rememberFootMovement('keyboard',x,z);
++  }
++  function resolveMovementInput(dt=0){
++    const {x:keyboardX,z:keyboardZ}=movementFromKeys();
+     let sourceX=0,sourceZ=0;
+     if(input.virtualActive){sourceX=input.virtualX;sourceZ=input.virtualZ;}
+     else if(Math.abs(keyboardX)+Math.abs(keyboardZ)>0){sourceX=keyboardX;sourceZ=keyboardZ;}
+     else if(input.joyId!==null||Math.abs(input.joyX)+Math.abs(input.joyZ)>.02){sourceX=input.joyX;sourceZ=input.joyZ;}
+     else if(input.gamepadActive){sourceX=input.gamepadX;sourceZ=input.gamepadZ;}
++    if(pendingFootMovement){
++      const p=pendingFootMovement;
++      if(!footMovementBufferAllowed()||performance.now()>=p.expires||sourceX||sourceZ||input.virtualActive||input.gamepadActive)clearFootMovement();
++      else if(dt>0){sourceX=p.x;sourceZ=p.z;p.left-=dt;if(p.left<=1e-6)clearFootMovement();}
++    }
+     const worldMode=derivePlayerMode(),streetCountdown=activeRace?.type==='rio-street'&&activeRace.countdown>0;
+     const controlMode=streetCountdown||!els.modal.hidden&&!fishingSession?PLAYER_MODES.DISABLED_DURING_MODAL:worldMode;
+     const intent=normalizeControlIntent(sourceX,sourceZ,controlMode);
+@@ -31,7 +59,7 @@
+     if(!els.runBtn)return;if(typeof syncSportControlsV705==='function'&&syncSportControlsV705())return;if(typeof mobilityDriverActive==='function'&&mobilityDriverActive()){updateMobilityControlLabels();return;}const active=sprintRequested();els.runBtn.classList.toggle('active',active);const icon=$('b',els.runBtn),label=$('span',els.runBtn);setControlText(icon,'🏃');setControlText(label,'Correr');
+   }
+   function clearMovementInputs(){
+-    input.keys.clear();input.joyId=null;input.joyX=0;input.joyZ=0;
++    clearFootMovement();input.keys.clear();input.joyId=null;input.joyX=0;input.joyZ=0;
+     input.gamepadX=0;input.gamepadZ=0;input.gamepadActive=false;
+     input.virtualX=0;input.virtualZ=0;input.virtualActive=false;
+     input.touchSprint=false;input.gamepadSprint=false;input.isSprinting=false;input.mobilityAccelerate=false;input.mobilityBrake=false;input.mobilityControlSource='';
+@@ -46,7 +74,7 @@
+   function updatePlayer(dt){
+     // Entrada é atualizada em todos os estados. O veículo tem prioridade absoluta:
+     // uma animação anterior de sofá/cama/TV nunca pode bloquear aceleração ou direção.
+-    resolveMovementInput();
++    resolveMovementInput(dt);
+     input.x=lerp(input.x,input.targetX,Math.min(1,dt*34));
+     input.z=lerp(input.z,input.targetZ,Math.min(1,dt*34));
+     const mag=Math.hypot(input.x,input.z);let ix=input.x,iz=input.z;if(mag>1){ix/=mag;iz/=mag;}if(fishingSession||fishingVisual?.active){ix=0;iz=0;input.x=input.z=input.targetX=input.targetZ=0;}
+diff --git a/games/otthi/src/modules/29-game-loop-controls-gamepad.js b/games/otthi/src/modules/29-game-loop-controls-gamepad.js
+index 0b8b10e..19a63d9 100644
+--- a/games/otthi/src/modules/29-game-loop-controls-gamepad.js
++++ b/games/otthi/src/modules/29-game-loop-controls-gamepad.js
+@@ -28,7 +28,7 @@
+       });
+     }
+   }
+-  document.addEventListener('visibilitychange',()=>{usageLastTickAt=Date.now();perf.loopAcc=perf.renderAcc=perf.cameraAcc=0;clock?.getDelta();if(typeof familyWorld!=='undefined')familyWorld.lastWall=performance.now();},{passive:true});
++  document.addEventListener('visibilitychange',()=>{usageLastTickAt=Date.now();if(document.hidden)clearFootMovement();perf.loopAcc=perf.renderAcc=perf.cameraAcc=0;clock?.getDelta();if(typeof familyWorld!=='undefined')familyWorld.lastWall=performance.now();},{passive:true});
+   const nextPaint=()=>new Promise(resolve=>requestAnimationFrame(()=>resolve()));
+   async function prepareExpandedWorldForRendering(){
+     const started=performance.now();
+@@ -346,10 +346,11 @@
+   function setupControls(){
+     if(inRioMap()||rioCompactWorld())rioBindBuildingPointer();
+     const resetJoy=()=>{input.joyId=null;input.joyX=0;input.joyZ=0;els.joystickKnob.style.transform='translate(-50%,-50%)';};
++    window.addEventListener('blur',()=>{clearFootMovement();resetJoy();input.keys.clear();updateRunUI();});
+     els.joystick.addEventListener('pointerdown',e=>{e.preventDefault();if(input.joyId!==null&&input.joyId!==undefined)return;input.joyId=e.pointerId;safePointerCapture(els.joystick,e.pointerId);updateJoy(e);});
+     els.joystick.addEventListener('pointermove',e=>{if(e.pointerId===input.joyId)updateJoy(e);});
+-    for(const type of ['pointerup','pointercancel','lostpointercapture'])els.joystick.addEventListener(type,e=>{if(e.pointerId===input.joyId)resetJoy();});
+-    function updateJoy(e){const r=els.joystick.getBoundingClientRect(),cx=r.left+r.width/2,cy=r.top+r.height/2,max=r.width*.32;let dx=e.clientX-cx,dy=e.clientY-cy;const mag=Math.hypot(dx,dy);if(mag>max){dx=dx/mag*max;dy=dy/mag*max;}input.joyX=dx/max;input.joyZ=-dy/max;els.joystickKnob.style.transform=`translate(calc(-50% + ${dx}px),calc(-50% + ${dy}px))`;}
++    for(const type of ['pointerup','pointercancel','lostpointercapture'])els.joystick.addEventListener(type,e=>{if(e.pointerId!==input.joyId)return;if(type!=='pointerup')clearFootMovement('joystick');resetJoy();});
++    function updateJoy(e){const r=els.joystick.getBoundingClientRect(),cx=r.left+r.width/2,cy=r.top+r.height/2,max=r.width*.32;let dx=e.clientX-cx,dy=e.clientY-cy;const mag=Math.hypot(dx,dy);if(mag>max){dx=dx/mag*max;dy=dy/mag*max;}input.joyX=dx/max;input.joyZ=-dy/max;rememberFootMovement('joystick',input.joyX,input.joyZ);els.joystickKnob.style.transform=`translate(calc(-50% + ${dx}px),calc(-50% + ${dy}px))`;}
+     const press=(el,fn)=>el?.addEventListener('pointerdown',e=>{e.preventDefault();e.stopPropagation();fn();},{passive:false});
+     press(els.actionBtn,doAction);press(els.vehicleActionBtn,doVehicleContextAction);
+     const setTouchSprint=active=>{input.touchSprint=!!active;updateRunUI();};
+@@ -361,7 +362,7 @@
+     press(els.cameraNearBtn,()=>adjustCamera(-1.6));press(els.cameraFarBtn,()=>adjustCamera(1.6));press(els.cameraResetBtn,()=>{cameraZoom=0;cameraPitch=.28;cameraYaw=currentHouse?0:player.facing;state.settings.cameraZoom=0;state.settings.cameraPitch=.28;saveState();toast('Câmera centralizada.','good',900);});
+     els.miniNav?.addEventListener('click',openMap);press(els.specialBtn,firePower);press(els.crouchBtn,()=>toggleCrouch());press(els.miniBtn,()=>setScaleMode('mini'));press(els.normalBtn,()=>setScaleMode('normal'));press(els.giantBtn,()=>setScaleMode('giant'));press(els.spinBtn,spinPlayer);
+     [els.quickBar,els.inventoryBtn,els.buildBtn,els.mapBtn,els.gameSettingsBtn].forEach(el=>el?.addEventListener('pointerdown',e=>e.stopPropagation()));
+-    window.addEventListener('keydown',e=>{input.keys.add(e.code);if(['Space','KeyE','KeyF','KeyC','Digit1','Digit2','Digit3','KeyR','KeyQ','ShiftLeft','ShiftRight'].includes(e.code))e.preventDefault();if(mobilityDriverActive()&&e.code==='ShiftLeft'){input.mobilityAccelerate=true;input.mobilityBrake=false;}if(mobilityDriverActive()&&e.code==='Space'){input.mobilityBrake=true;input.mobilityAccelerate=false;}updateRunUI();updateMobilityControlLabels();if(e.code==='Space'&&!mobilityDriverActive())requestJump();if(e.code==='KeyE')doAction();if(e.code==='KeyF')firePower();if(e.code==='KeyC')toggleCrouch();if(e.code==='Digit1')setScaleMode('mini');if(e.code==='Digit2')setScaleMode('normal');if(e.code==='Digit3')setScaleMode('giant');if(e.code==='KeyR')spinPlayer();if(e.code==='KeyQ'&&buildMode)rotateBuildPreview();if(e.code==='Escape'){e.preventDefault();if(!running)return;if(buildMode){endBuildMode('cancelled');return;}if(pauseMenuOpen)closeModal();else if(!els.modal.hidden)closeModal();else openPauseMenu();}});window.addEventListener('keyup',e=>{input.keys.delete(e.code);if(e.code==='ShiftLeft'||e.code==='ShiftRight')input.mobilityAccelerate=false;if(e.code==='Space')input.mobilityBrake=false;updateRunUI();updateMobilityControlLabels();});
++    window.addEventListener('keydown',e=>{input.keys.add(e.code);if(!e.repeat)rememberKeyboardMovement(e.code);if(['Space','KeyE','KeyF','KeyC','Digit1','Digit2','Digit3','KeyR','KeyQ','ShiftLeft','ShiftRight'].includes(e.code))e.preventDefault();if(mobilityDriverActive()&&e.code==='ShiftLeft'){input.mobilityAccelerate=true;input.mobilityBrake=false;}if(mobilityDriverActive()&&e.code==='Space'){input.mobilityBrake=true;input.mobilityAccelerate=false;}updateRunUI();updateMobilityControlLabels();if(e.code==='Space'&&!mobilityDriverActive())requestJump();if(e.code==='KeyE')doAction();if(e.code==='KeyF')firePower();if(e.code==='KeyC')toggleCrouch();if(e.code==='Digit1')setScaleMode('mini');if(e.code==='Digit2')setScaleMode('normal');if(e.code==='Digit3')setScaleMode('giant');if(e.code==='KeyR')spinPlayer();if(e.code==='KeyQ'&&buildMode)rotateBuildPreview();if(e.code==='Escape'){e.preventDefault();if(!running)return;if(buildMode){endBuildMode('cancelled');return;}if(pauseMenuOpen)closeModal();else if(!els.modal.hidden)closeModal();else openPauseMenu();}});window.addEventListener('keyup',e=>{input.keys.delete(e.code);if(e.code==='ShiftLeft'||e.code==='ShiftRight')input.mobilityAccelerate=false;if(e.code==='Space')input.mobilityBrake=false;updateRunUI();updateMobilityControlLabels();});
+     els.stage.addEventListener('pointerdown',e=>{if(e.target!==renderer?.domElement||input.cameraDrag)return;input.cameraDrag={id:e.pointerId,x:e.clientX,y:e.clientY};safePointerCapture(els.stage,e.pointerId);});
+     els.stage.addEventListener('pointermove',e=>{const d=input.cameraDrag;if(!d||d.id!==e.pointerId)return;const dx=e.clientX-d.x,dy=e.clientY-d.y;cameraYaw-=dx*.006;cameraPitch=clamp(cameraPitch+dy*.0042,-.55,1.35);state.settings.cameraPitch=+cameraPitch.toFixed(3);d.x=e.clientX;d.y=e.clientY;});
+     const endDrag=e=>{if(input.cameraDrag?.id===e.pointerId)input.cameraDrag=null;};els.stage.addEventListener('pointerup',endDrag);els.stage.addEventListener('pointercancel',endDrag);

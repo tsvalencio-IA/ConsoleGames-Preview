@@ -39,3 +39,6 @@ target=stable/'teste-54'
 assert not target.exists()
 shutil.copytree(prepared,target)
 print('Isolated .54 playtest:',mount,'commit:',expected,'hashes:',len(release['files']))
+
+# Keep both existing routes unchanged; only append an independently sealed solo route.
+subprocess.run([sys.executable, str(Path(__file__).resolve().with_name('append-otthi-solo.py')), str(stable)], check=True)
