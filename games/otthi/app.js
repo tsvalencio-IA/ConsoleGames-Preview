@@ -8,7 +8,7 @@
   function regionalRouteVisible(){
     return false;
   }
-  const OTTHI_GAME_WEB_BUILD = '705.28.53-teste-muse.5';
+  const OTTHI_GAME_WEB_BUILD = '705.28.53-teste-muse.6';
   window.OTTHI_GAME_VERSION = 705;
   window.OTTHI_GAME_BUILD = OTTHI_GAME_WEB_BUILD;
   const OTTHI_INDEX_BUILD = document.documentElement?.dataset?.otthiBuild || '';
@@ -4531,6 +4531,11 @@
       // demand by updateWorldMatrix/getWorldPosition, or refreshed in full on
       // reappearance. Traversing every hidden dealership/house/NPC on every
       // paint does not contribute a pixel to that paint.
+      // matrixAutoUpdate de qualquer pai força os filhos no Three r128, então
+      // respeitar `force` anularia a poda. Estático registrado é imóvel por
+      // definição do culling; o re-registro periódico recalcula a matriz
+      // mundial e corrige qualquer reposicionamento tardio.
+      if(this.userData?.otthiMatrixFrozen)return;
       if(!this.visible&&!this.isCamera){pending.add(this);return;}
       if(pending.has(this)){pending.delete(this);force=true;}
       return original.call(this,force);
@@ -4560,6 +4565,9 @@
   // visible no passe de LOD. Dinâmicos e visibilidade gerenciada ficam fora.
   function registerStaticDistanceCullObjects(){
     if(!worldGroup)return;
+    // Re-registro (objetos tardios): restaura quem estava oculto pelo passe
+    // anterior antes de reconstruir a lista, pra ninguém ficar invisível.
+    for(const rec of world.distanceCullObjects||[])if(rec.obj.userData.otthiDistCulled){rec.obj.visible=true;rec.obj.userData.otthiDistCulled=false;}
     const excluded=new Set();
     const addRoot=root=>{if(root)excluded.add(root);};
     addRoot(playerGroup);addRoot(vehicleVisual);addRoot(toolVisual);addRoot(avatarLayer);
@@ -4586,6 +4594,32 @@
       records.push({obj,x:obj.matrixWorld.elements[12],z:obj.matrixWorld.elements[14],r:radius*scale});
     });
     world.distanceCullObjects=records;perf.staticCullRegistered=records.length;perf.staticCullActive=false;
+    // Estático registrado já é tratado como imóvel pelo culling (posição
+    // gravada no registro): congela a matriz local e poda a travessia de
+    // updateMatrixWorld nesses nós (27,9 mil objetos eram atravessados por
+    // frame; updateVisibleWorldMatrices era o topo do profile JS na .5).
+    // force=true (reaparecimento/teleporte) continua recalculando.
+    let frozen=0;
+    for(const rec of records){rec.obj.userData.otthiMatrixFrozen=false;rec.obj.updateMatrix();rec.obj.updateWorldMatrix(true,false);rec.obj.matrixAutoUpdate=false;rec.obj.userData.otthiMatrixFrozen=true;frozen++;}
+    // Sobe a poda: grupo cuja subárvore inteira é estática registrada (sem
+    // dinâmico/skinned/instanciado/nome animado) congela como um nó só —
+    // a travessia nem desce nos filhos.
+    const registeredSet=new Set(records.map(rec=>rec.obj));
+    const animatedName=/door|porta|gate|portao|elevator|lift|wind|moinho|rotor|helice|flag|bandeira|swing|balanco|carousel|carrossel|crane|guindaste|conveyor|esteira|fountain|fonte|semaforo|traffic|sign|placa|banner|anim/i;
+    const eligible=new WeakMap();let frozenGroups=0;
+    const stack=[[worldGroup,false]];
+    while(stack.length){
+      const [node,expanded]=stack.pop();
+      if(!expanded){stack.push([node,true]);for(const child of node.children||[])stack.push([child,false]);continue;}
+      if(node===worldGroup){eligible.set(node,false);continue;}
+      let ok=!excluded.has(node)&&!dynamicName.test(node.name||'')&&!animatedName.test(node.name||'')
+        &&!node.isSkinnedMesh&&!node.isInstancedMesh&&node.userData?.alwaysVisible!==true&&!node.userData?.houseId&&Number(node.renderOrder||0)<900;
+      if(ok&&(node.isMesh||node.isLine||node.isLineSegments||node.isPoints))ok=registeredSet.has(node);
+      if(ok)for(const child of node.children||[])if(!eligible.get(child)){ok=false;break;}
+      eligible.set(node,ok);
+      if(ok&&!node.isMesh&&node.children?.length){node.userData.otthiMatrixFrozen=false;node.updateMatrix();node.updateWorldMatrix(true,false);node.matrixAutoUpdate=false;node.userData.otthiMatrixFrozen=true;frozenGroups++;}
+    }
+    perf.matrixFrozen=frozen;perf.matrixFrozenGroups=frozenGroups;perf.staticCullRegisteredAt=performance.now();
     updateStaticDistanceVisibility();
   }
   function updateStaticDistanceVisibility(){
@@ -4608,8 +4642,34 @@
     }
     perf.staticCulled=culled;
   }
+  function updateVehicleDetailLOD(){
+    // Cada veículo detalhado tem ~57k triângulos; interior/cromo/lente são
+    // ~1/3 disso e invisíveis de longe. Além do alcance, só silhueta
+    // (paint/fixed/glass/rodas). Ocupado/do jogador sempre detalhado.
+    const tier=qualityTier(),range=!perf.mobile?Infinity:tier==='low'?20:tier==='balanced'?38:Infinity;
+    const focus=typeof otGamesFocus==='function'?otGamesFocus():player;
+    let hidden=0,shown=0;
+    const apply=(group,keep)=>{
+      if(!group)return;
+      if(!group.userData.otthiDetailParts){const parts=[];group.traverse(o=>{if(o.isMesh&&['interior','chrome','lens'].includes(o.name))parts.push(o);});group.userData.otthiDetailParts=parts;}
+      const parts=group.userData.otthiDetailParts;if(!parts.length)return;
+      const show=keep||!Number.isFinite(range)||Math.hypot(focus.x-group.position.x,focus.z-group.position.z)<=range;
+      for(const part of parts)part.visible=show;
+      if(show)shown++;else hidden++;
+    };
+    for(const v of world.vehicles||[])apply(v?.group,!!v?.occupied||(player.vehicle&&player.car.id===v?.id));
+    for(const actor of world.ottoviasTraffic||[])apply(actor?.group,false);
+    for(const bus of world.buses||[])apply(bus?.group,player.transit?.mode==='bus'&&player.transit?.busId===bus?.id);
+    for(const list of [world.policeCars,world.fireTrucks,world.ambulances])
+      for(const v of list||[])apply(v?.group,!!v?.occupied||(player.vehicle&&player.car.id===v?.id));
+    perf.vehicleDetailHidden=hidden;perf.vehicleDetailShown=shown;
+  }
   function updateVisualLOD(){
+    // Objetos criados depois do freeze inicial (expansão do mundo, catálogo)
+    // nunca entravam no culling estático: re-registra a cada 12s.
+    if(performance.now()-(perf.staticCullRegisteredAt||0)>12000)registerStaticDistanceCullObjects();
     updateStaticDistanceVisibility();
+    updateVehicleDetailLOD();
     updateManagedVisualLODs(camera);
     updateManagedOutlineVisibility();
     updateCriticalSurfaceDistanceVisibility();
@@ -4628,7 +4688,7 @@
   function activeVehicleCount(){return world.vehicles.filter(v=>v?.group?.visible!==false).length+world.buses.filter(v=>v?.group?.visible!==false).length+world.policeCars.filter(v=>v?.group?.visible!==false).length+world.fireTrucks.filter(v=>v?.group?.visible!==false).length+world.ambulances.filter(v=>v?.group?.visible!==false).length;}
   function runtimeDiagnostics(){
     const mode=auditPlayerMode('diagnostics'),render=renderer?.info?.render||{},memory=renderer?.info?.memory||{};
-    return{version:APP_VERSION,running,paused,mode:mode.state,modeValid:mode.valid,modeConflicts:mode.conflicts,fps:+perf.fps.toFixed(1),frameMs:+(1000/Math.max(1,perf.fps)).toFixed(1),drawCalls:Number(render.calls||0),triangles:Number(render.triangles||0),geometries:Number(memory.geometries||0),textures:Number(memory.textures||0),npcs:world.npcs.length,vehicles:activeVehicleCount(),aiTicks:perf.aiTicks,trafficTicks:perf.trafficTicks,governor:performanceGovernorState(),culling:{enabled:perf.cullingEnabled,bypassed:perf.cullingBypassed,total:world.staticRenderObjects||0,criticalVisible:perf.criticalVisible,criticalHidden:perf.criticalHidden,dynamicVisible:perf.dynamicVisible,dynamicHidden:perf.dynamicHidden,staticRegistered:perf.staticCullRegistered||0,staticCulled:perf.staticCulled||0,trafficVisible:perf.trafficVisible||0,trafficHidden:perf.trafficHidden||0},visual:visualFoundationDiagnostics(),avatar:avatarFoundationDiagnostics(),pwaInstalled:pwaInstalled(),online:navigator.onLine,browser:navigator.userAgent,save:{version:state.version,lastSaved:Number(state.lastSaved||0),database:window.OTTHOS_DB?.name||'',schema:window.OTTHOS_DB?.schema||0},multiplayer:window.OTTHOS_RTDB?.status?.()||{configured:false,connected:false}};
+    return{version:APP_VERSION,running,paused,mode:mode.state,modeValid:mode.valid,modeConflicts:mode.conflicts,fps:+perf.fps.toFixed(1),frameMs:+(1000/Math.max(1,perf.fps)).toFixed(1),drawCalls:Number(render.calls||0),triangles:Number(render.triangles||0),geometries:Number(memory.geometries||0),textures:Number(memory.textures||0),npcs:world.npcs.length,vehicles:activeVehicleCount(),aiTicks:perf.aiTicks,trafficTicks:perf.trafficTicks,governor:performanceGovernorState(),culling:{enabled:perf.cullingEnabled,bypassed:perf.cullingBypassed,total:world.staticRenderObjects||0,criticalVisible:perf.criticalVisible,criticalHidden:perf.criticalHidden,dynamicVisible:perf.dynamicVisible,dynamicHidden:perf.dynamicHidden,staticRegistered:perf.staticCullRegistered||0,staticCulled:perf.staticCulled||0,trafficVisible:perf.trafficVisible||0,trafficHidden:perf.trafficHidden||0,matrixFrozen:perf.matrixFrozen||0,matrixFrozenGroups:perf.matrixFrozenGroups||0,vehicleDetailHidden:perf.vehicleDetailHidden||0,vehicleDetailShown:perf.vehicleDetailShown||0},visual:visualFoundationDiagnostics(),avatar:avatarFoundationDiagnostics(),pwaInstalled:pwaInstalled(),online:navigator.onLine,browser:navigator.userAgent,save:{version:state.version,lastSaved:Number(state.lastSaved||0),database:window.OTTHOS_DB?.name||'',schema:window.OTTHOS_DB?.schema||0},multiplayer:window.OTTHOS_RTDB?.status?.()||{configured:false,connected:false}};
   }
   function ensureTechnicalPanel(){
     if(technicalPanel)return technicalPanel;const style=document.createElement('style');style.id='otthosTechnicalPanelStyle';style.textContent='.otthos-tech-panel{position:fixed;z-index:100000;right:max(8px,env(safe-area-inset-right));top:max(8px,env(safe-area-inset-top));width:min(330px,calc(100vw - 16px));max-height:calc(100vh - 16px);overflow:auto;padding:12px;border:1px solid rgba(116,220,255,.65);border-radius:14px;background:rgba(4,13,25,.94);color:#eaf8ff;font:700 12px/1.45 ui-monospace,SFMono-Regular,Consolas,monospace;box-shadow:0 16px 45px rgba(0,0,0,.45);backdrop-filter:blur(10px)}.otthos-tech-panel[hidden]{display:none!important}.otthos-tech-panel header{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px}.otthos-tech-panel h2{font:900 14px/1.2 system-ui,sans-serif;margin:0}.otthos-tech-panel button{border:0;border-radius:8px;background:#dff7ff;color:#082032;padding:5px 9px;font-weight:900}.otthos-tech-panel pre{white-space:pre-wrap;word-break:break-word;margin:0;color:#c9edff}';document.head.appendChild(style);technicalPanel=document.createElement('aside');technicalPanel.className='otthos-tech-panel';technicalPanel.hidden=true;technicalPanel.setAttribute('aria-label','Painel técnico OTTHOS');technicalPanel.innerHTML='<header><h2>OTTHI • diagnóstico V702</h2><button type="button" data-tech-close>Fechar</button></header><pre data-tech-data></pre>';document.body.appendChild(technicalPanel);technicalPanel.querySelector('[data-tech-close]').onclick=()=>toggleTechnicalPanel(false);return technicalPanel;
