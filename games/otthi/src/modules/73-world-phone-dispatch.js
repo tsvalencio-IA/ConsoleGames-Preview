@@ -296,6 +296,7 @@
    const returning=job.kind==='return',target=returning?phonePickupPoint(v,job.origin):phoneGroundDestination(v,true,job.target);
    if(target){job.target=target;job.route=new PhoneDriveRoute(phoneGroundRoute(v,{x:v.x,z:v.z,yaw:v.heading},target),v.heading);job.blockedFor=0;job.reroutes=(job.reroutes||0)+1;if(!returning&&state.waypoint?.id==='phone-delivery')phoneWaypoint(target,'Entrega até você');}
   }
+  if(job.blockedFor>30){toast('O motorista não conseguiu passagem e estacionou o veículo na posição atual. Você pode chamá-lo de novo pelo celular.','warn',3600);phoneFinishGround(true);}
  }
  function updateWorldPhone(simulationStep=Number(typeof perf!=='undefined'?perf.expansionStep||0:0)){
   const now=performance.now(),dt=Math.min(.1,Math.max(0,simulationStep>0?simulationStep:(now-(worldPhone.lastTick||now))/1000));worldPhone.lastTick=now;

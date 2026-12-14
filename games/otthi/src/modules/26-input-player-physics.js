@@ -8,6 +8,16 @@
  * Não deve ser carregado diretamente por index.html.
  */
 // @otthi-module-body
+  let pendingFootMovement=null;
+  function captureFootMovement(x,z){
+    if(Math.hypot(x,z)<=.02)return;
+    pendingFootMovement={x,z,at:performance.now(),steps:3,active:false,sampled:false};
+  }
+  function releaseFootMovement(){
+    if(pendingFootMovement&&!pendingFootMovement.sampled)pendingFootMovement.active=true;
+    else pendingFootMovement=null;
+  }
+  function cancelFootMovement(){pendingFootMovement=null;}
   function resolveMovementInput(){
     const left=input.keys.has('ArrowLeft')||input.keys.has('KeyA');
     const right=input.keys.has('ArrowRight')||input.keys.has('KeyD');
@@ -20,6 +30,12 @@
     else if(Math.abs(keyboardX)+Math.abs(keyboardZ)>0){sourceX=keyboardX;sourceZ=keyboardZ;}
     else if(input.joyId!==null||Math.abs(input.joyX)+Math.abs(input.joyZ)>.02){sourceX=input.joyX;sourceZ=input.joyZ;}
     else if(input.gamepadActive){sourceX=input.gamepadX;sourceZ=input.gamepadZ;}
+    const liveFootInput=Math.abs(sourceX)+Math.abs(sourceZ)>.02;
+    if(liveFootInput&&pendingFootMovement)pendingFootMovement.sampled=true;
+    if(!liveFootInput&&pendingFootMovement?.active){
+      if(performance.now()-pendingFootMovement.at>240||!els.modal.hidden||player.vehicle||player.boating||player.transit?.mode)pendingFootMovement=null;
+      else{sourceX=pendingFootMovement.x;sourceZ=pendingFootMovement.z;if(--pendingFootMovement.steps<=0)pendingFootMovement=null;}
+    }
     const worldMode=derivePlayerMode(),streetCountdown=activeRace?.type==='rio-street'&&activeRace.countdown>0;
     const controlMode=streetCountdown||!els.modal.hidden&&!fishingSession?PLAYER_MODES.DISABLED_DURING_MODAL:worldMode;
     const intent=normalizeControlIntent(sourceX,sourceZ,controlMode);
@@ -31,22 +47,22 @@
     if(!els.runBtn)return;if(typeof syncSportControlsV705==='function'&&syncSportControlsV705())return;if(typeof mobilityDriverActive==='function'&&mobilityDriverActive()){updateMobilityControlLabels();return;}const active=sprintRequested();els.runBtn.classList.toggle('active',active);const icon=$('b',els.runBtn),label=$('span',els.runBtn);setControlText(icon,'🏃');setControlText(label,'Correr');
   }
   function clearMovementInputs(){
-    input.keys.clear();input.joyId=null;input.joyX=0;input.joyZ=0;
+    input.keys.clear();input.joyId=null;input.joyX=0;input.joyZ=0;pendingFootMovement=null;
     input.gamepadX=0;input.gamepadZ=0;input.gamepadActive=false;
     input.virtualX=0;input.virtualZ=0;input.virtualActive=false;
     input.touchSprint=false;input.gamepadSprint=false;input.isSprinting=false;input.mobilityAccelerate=false;input.mobilityBrake=false;input.mobilityControlSource='';
     input.x=0;input.z=0;input.targetX=0;input.targetZ=0;updateRunUI();
     if(els.joystickKnob)els.joystickKnob.style.transform='translate(-50%,-50%)';
   }
-  function canGroundJump(){return !player.vehicle&&!player.boating&&!player.transit.mode&&(player.swimming||player.grounded||performance.now()-player.lastGrounded<125);}
+  function canGroundJump(){return !player.vehicle&&!player.boating&&!player.transit.mode&&(player.swimming||player.grounded||performance.now()-player.lastGrounded<260);}
   function canAirJump(){return !player.vehicle&&!player.boating&&!player.transit.mode&&!player.swimming&&!player.grounded&&player.airJumpAvailable!==false&&performance.now()-player.lastGrounded>=90;}
   function canJump(){return canGroundJump()||canAirJump();}
-  function requestJump(){if(activeRace?.type==='rio-street'&&activeRace.countdown>0)return;if(typeof handleActiveSportJumpControlV705==='function'&&handleActiveSportJumpControlV705(true))return;if(!els.modal.hidden||paused||player.vehicle||player.boating||player.transit.mode)return;player.jumpBuffer=performance.now()+170;if(canGroundJump())doJump(false);else if(canAirJump())doJump(true);}
-  function doJump(aerial=false){if(aerial?!canAirJump():!canGroundJump())return;state.stats.jumps++;trackDaily('jump',1);player.lastJumpWasAir=!!aerial;if(aerial){player.airJumpAvailable=false;player.vy=Math.max(1.4,player.vy*.18)+8.7;beep(720,65,'sine');vibrate([12,18,12]);}else{player.vy=player.swimming?3.1:10.2;beep(player.swimming?420:540);vibrate(18);}player.grounded=false;player.jumpBuffer=0;}
+  function requestJump(){if(activeRace?.type==='rio-street'&&activeRace.countdown>0)return;if(typeof handleActiveSportJumpControlV705==='function'&&handleActiveSportJumpControlV705(true))return;if(!els.modal.hidden||paused||player.vehicle||player.boating||player.transit.mode)return;player.jumpBuffer=performance.now()+600;if(canGroundJump())doJump(false);else if(canAirJump())doJump(true);}
+  function doJump(aerial=false){if(aerial?!canAirJump():!canGroundJump())return;player.jumpSeq=Number(player.jumpSeq||0)+1;state.stats.jumps++;trackDaily('jump',1);player.lastJumpWasAir=!!aerial;if(aerial){player.airJumpAvailable=false;player.vy=Math.max(1.4,player.vy*.18)+8.7;beep(720,65,'sine');vibrate([12,18,12]);}else{player.vy=player.swimming?3.1:10.2;beep(player.swimming?420:540);vibrate(18);}player.grounded=false;player.jumpBuffer=0;}
   function updatePlayer(dt){
     // Entrada é atualizada em todos os estados. O veículo tem prioridade absoluta:
     // uma animação anterior de sofá/cama/TV nunca pode bloquear aceleração ou direção.
-    resolveMovementInput();
+    resolveMovementInput(dt);
     input.x=lerp(input.x,input.targetX,Math.min(1,dt*34));
     input.z=lerp(input.z,input.targetZ,Math.min(1,dt*34));
     const mag=Math.hypot(input.x,input.z);let ix=input.x,iz=input.z;if(mag>1){ix/=mag;iz/=mag;}if(fishingSession||fishingVisual?.active){ix=0;iz=0;input.x=input.z=input.targetX=input.targetZ=0;}

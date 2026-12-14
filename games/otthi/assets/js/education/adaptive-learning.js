@@ -1,6 +1,6 @@
 (() => {
   'use strict';
-  const KEY = 'otthi_adaptive_learning_v1';
+  const KEY = String(window.OTTHI_CONFIG?.storagePrefix || '') + 'otthi_adaptive_learning_v1';
   const defaults = () => ({
     schema:1, streak:0, totalAnswered:0, updatedAt:0,
     subjects:{

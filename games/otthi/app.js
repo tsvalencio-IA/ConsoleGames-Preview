@@ -8,7 +8,7 @@
   function regionalRouteVisible(){
     return false;
   }
-  const OTTHI_GAME_WEB_BUILD = '705.28.53-camera-multiplayer';
+  const OTTHI_GAME_WEB_BUILD = '705.28.53-teste-muse.1';
   window.OTTHI_GAME_VERSION = 705;
   window.OTTHI_GAME_BUILD = OTTHI_GAME_WEB_BUILD;
   const OTTHI_INDEX_BUILD = document.documentElement?.dataset?.otthiBuild || '';
@@ -29,8 +29,9 @@
   const safePointerCapture=(element,pointerId)=>{try{if(element?.setPointerCapture&&Number.isInteger(pointerId))element.setPointerCapture(pointerId);return true;}catch{return false;}};
   const safePointerRelease=(element,pointerId)=>{try{if(element?.hasPointerCapture?.(pointerId))element.releasePointerCapture(pointerId);return true;}catch{return false;}};
   const APP_VERSION = 705;
-  const STORAGE_KEY = 'otthos_life_world_roleplay_v700';
-  const LEGACY_STORAGE_KEYS = ['otthos_life_world_roleplay_v646','otthos_life_world_roleplay_v645','otthos_life_world_roleplay_v644','otthos_life_world_roleplay_v643','otthos_life_world_roleplay_v642','otthos_life_world_roleplay_v641','otthos_life_world_roleplay_v640','otthos_life_world_roleplay_v639','otthos_life_world_roleplay_v638','otthos_life_world_roleplay_v637','otthos_life_world_roleplay_v636','otthos_life_world_roleplay_v635','otthos_life_world_roleplay_v634','otthos_life_world_roleplay_v633','otthos_life_world_roleplay_v632','otthos_life_world_roleplay_v631','otthos_life_world_roleplay_v630','otthos_life_world_roleplay_v629','otthos_life_world_roleplay_v628','otthos_life_world_roleplay_v627','otthos_life_world_roleplay_v626','otthos_life_world_roleplay_v625','otthos_life_world_roleplay_v624','otthos_life_world_roleplay_v623','otthos_life_world_roleplay_v622','otthos_life_world_roleplay_v621','otthos_life_world_roleplay_v620','otthos_life_world_roleplay_v619','otthos_life_world_roleplay_v618','otthos_life_world_roleplay_v617','otthos_life_world_roleplay_v616','otthos_life_world_roleplay_v615','otthos_life_world_roleplay_v614','otthos_life_world_roleplay_v613','otthos_life_world_roleplay_v612','otthos_life_world_roleplay_v611','otthos_life_world_roleplay_v610','otthos_life_world_roleplay_v609','otthos_life_world_roleplay_v608','otthos_life_world_roleplay_v607','otthos_life_world_roleplay_v606','otthos_life_world_roleplay_v605','otthos_life_world_roleplay_v604','otthos_life_world_roleplay_v603','otthos_life_world_roleplay_v602','otthos_life_world_roleplay_v601','otthos_life_world_complete_v600'];
+  const STORAGE_PREFIX = String(window.OTTHI_CONFIG?.storagePrefix || '');
+  const STORAGE_KEY = STORAGE_PREFIX + 'otthos_life_world_roleplay_v700';
+  const LEGACY_STORAGE_KEYS = STORAGE_PREFIX ? [] : ['otthos_life_world_roleplay_v646','otthos_life_world_roleplay_v645','otthos_life_world_roleplay_v644','otthos_life_world_roleplay_v643','otthos_life_world_roleplay_v642','otthos_life_world_roleplay_v641','otthos_life_world_roleplay_v640','otthos_life_world_roleplay_v639','otthos_life_world_roleplay_v638','otthos_life_world_roleplay_v637','otthos_life_world_roleplay_v636','otthos_life_world_roleplay_v635','otthos_life_world_roleplay_v634','otthos_life_world_roleplay_v633','otthos_life_world_roleplay_v632','otthos_life_world_roleplay_v631','otthos_life_world_roleplay_v630','otthos_life_world_roleplay_v629','otthos_life_world_roleplay_v628','otthos_life_world_roleplay_v627','otthos_life_world_roleplay_v626','otthos_life_world_roleplay_v625','otthos_life_world_roleplay_v624','otthos_life_world_roleplay_v623','otthos_life_world_roleplay_v622','otthos_life_world_roleplay_v621','otthos_life_world_roleplay_v620','otthos_life_world_roleplay_v619','otthos_life_world_roleplay_v618','otthos_life_world_roleplay_v617','otthos_life_world_roleplay_v616','otthos_life_world_roleplay_v615','otthos_life_world_roleplay_v614','otthos_life_world_roleplay_v613','otthos_life_world_roleplay_v612','otthos_life_world_roleplay_v611','otthos_life_world_roleplay_v610','otthos_life_world_roleplay_v609','otthos_life_world_roleplay_v608','otthos_life_world_roleplay_v607','otthos_life_world_roleplay_v606','otthos_life_world_roleplay_v605','otthos_life_world_roleplay_v604','otthos_life_world_roleplay_v603','otthos_life_world_roleplay_v602','otthos_life_world_roleplay_v601','otthos_life_world_complete_v600'];
   const safeLocalGet = key => { try { return window.localStorage?.getItem(key) ?? null; } catch { return null; } };
   const safeLocalSet = (key, value) => { try { window.localStorage?.setItem(key, value); return true; } catch { return false; } };
   const safeLocalRemove = key => { try { window.localStorage?.removeItem(key); return true; } catch { return false; } };
@@ -1199,7 +1200,7 @@
   function latestLocalProgress(databaseSave,localRaw){
     try{
       const local=JSON.parse(localRaw),localTime=Number(local?.lastSaved||0),databaseTime=Number(databaseSave?.lastSaved||0);
-      if(local?.profile&&Number.isFinite(localTime)&&localTime>databaseTime)return local;
+      if(local?.profile&&(Number(local.saveRev||0)>Number(databaseSave?.saveRev||0)||(Number(local.saveRev||0)===Number(databaseSave?.saveRev||0)&&Number.isFinite(localTime)&&localTime>databaseTime)))return local;
     }catch{}
     return databaseSave;
   }
@@ -1209,7 +1210,7 @@
       if (saved && saved.profile) {
         // An immediate reload can leave the newer synchronous copy ahead of IndexedDB.
         const latest=latestLocalProgress(saved,safeLocalGet(STORAGE_KEY));
-        state = normalizeState(latest);
+        const beforeBootstrap=state;state = normalizeState(latest);mergeMonotonicProgress(state,beforeBootstrap);mergeMonotonicProgress(state,saved);
         if(accountSession)state.account={...(state.account||{}),linked:true,accountId:accountSession.accountId,username:accountSession.username||state.account?.username||''};
         safeLocalSet(STORAGE_KEY, JSON.stringify(state));
         if(latest!==saved)window.OTTHOS_DB.save(state).catch(console.warn);
@@ -1224,9 +1225,23 @@
   }
   let saveTimer = 0;
   let lastSavePromise = Promise.resolve(true);
+  function mergeMonotonicProgress(target,source){
+    if(!target||!source)return target;
+    target.profile=target.profile||{};const sp=source.profile||{};
+    for(const k of ['coins','xp','level','reputation'])target.profile[k]=Math.max(Number(target.profile[k]||0),Number(sp[k]||0));
+    if(!sanitizePlayerName(target.profile.name)&&sanitizePlayerName(sp.name)){target.profile.name=sp.name;target.profile.nameConfirmed=true;}
+    target.medals=[...new Set([...(target.medals||[]),...(source.medals||[])])];
+    target.completedChapters=[...new Set([...(target.completedChapters||[]),...(source.completedChapters||[])])];
+    target.learning=target.learning||{lessons:{}};target.learning.lessons=target.learning.lessons||{};
+    const srcLessons=source.learning?.lessons||source.achievements?.learning?.lessons||{};
+    for(const[k,v]of Object.entries(srcLessons)){const cur=target.learning.lessons[k]||{};target.learning.lessons[k]={...cur,...v,completed:!!(cur.completed||v?.completed),masteredSeries:Math.max(Number(cur.masteredSeries||0),Number(v?.masteredSeries||0)),stars:Math.max(Number(cur.stars||0),Number(v?.stars||0)),best:Math.max(Number(cur.best||0),Number(v?.best||0)),attempts:Math.max(Number(cur.attempts||0),Number(v?.attempts||0))};}
+    target.saveRev=Math.max(Number(target.saveRev||0),Number(source.saveRev||0));
+    return target;
+  }
   function commitState() {
     if(window.__OTTHI_DEV_NO_SAVE__===true)return Promise.resolve(true);
     state.version = APP_VERSION;
+    state.saveRev=Number(state.saveRev||0)+1;
     state.lastSaved = Date.now();
     state.buildTombstones=normalizeBuildTombstones(state.buildTombstones);
     state.builds=applyBuildTombstones(state.builds,state.buildTombstones);
@@ -1251,9 +1266,15 @@
     return lastSavePromise;
   }
 
+  window.addEventListener('pagehide',()=>{try{commitState();}catch{}});
+  document.addEventListener('visibilitychange',()=>{if(document.hidden)try{commitState();}catch{}});
+  window.addEventListener('storage',event=>{
+    if(event.key!==STORAGE_KEY||!event.newValue)return;
+    try{const other=JSON.parse(event.newValue);if(Number(other.saveRev||0)>Number(state.saveRev||0)){mergeMonotonicProgress(state,other);updateHUD?.();updateLobbyStats?.();}}catch{}
+  });
   function cloudProgressPayload(){
     return {
-      version: APP_VERSION,lastSaved:Number(state.lastSaved||Date.now()),
+      version: APP_VERSION,lastSaved:Number(state.lastSaved||Date.now()),saveRev:Number(state.saveRev||0),
       profile:{name:state.profile.name||'Jogador',coins:state.profile.coins||0,xp:state.profile.xp||0,level:state.profile.level||1,reputation:state.profile.reputation||0},
       civilWorld:state.civilWorld?{version:1,mode:'solo',activeId:state.civilWorld.mode==='solo'?state.civilWorld.activeId:'',difficulty:state.civilWorld.difficulty,solo:state.civilWorld.solo,rewardReceipts:state.civilWorld.rewardReceipts,completedTypes:state.civilWorld.completedTypes,migratedAt:state.civilWorld.migratedAt}:null,
       inventory:{...state.inventory},gm:{appliedGrantIds:[...new Set((state.gm?.appliedGrantIds||[]).map(String).filter(Boolean))].slice(-500),lastGrantAt:Math.max(0,Number(state.gm?.lastGrantAt||0))},medals:[...(state.medals||[])],flags:{...state.flags},houses:{...state.houses},races:{...state.races},
@@ -1262,6 +1283,7 @@
     };
   }
   function syncCloudProgress(force=false){
+    if(window.OTTHI_CONFIG?.testMode)return false;
     if(window.__OTTHI_DEV_NO_SAVE__===true)return false;
     if(!hasValidPlayerName())return false;
     return window.OTTHOS_RTDB?.syncProgress?.(cloudProgressPayload(),force)||false;
@@ -1269,7 +1291,10 @@
   function mergeCloudProgress(remote){
     if(!remote||typeof remote!=='object')return false;
     const remoteSaved=Number(remote.lastSaved||0),localSaved=Number(state.lastSaved||0);
-    if(remoteSaved<=localSaved+2500){syncCloudProgress(true);return false;}
+    if(window.OTTHI_CONFIG?.testMode)return false;
+    if(Number(remote.saveRev||0)<Number(state.saveRev||0)){syncCloudProgress(true);return false;}
+    if(Number(remote.saveRev||0)===Number(state.saveRev||0)&&remoteSaved<=localSaved+2500){syncCloudProgress(true);return false;}
+    const localProfileBefore={...state.profile};
     const mergedBuildTombstones=mergeBuildTombstones(state.buildTombstones,remote.buildTombstones);
     const mergedBuilds=mergeBuildCollections(state.builds,remote.builds,mergedBuildTombstones);
     const mergedExtensions=mergeEntityCollections(state.houseExtensions,remote.houseExtensions);
@@ -1284,7 +1309,7 @@
       stats:{...state.stats,...(remote.achievements?.stats||{})},daily:{...state.daily,...(remote.achievements?.daily||{})},learning:{...state.learning,...(remote.achievements?.learning||{}),subjectXP:{...state.learning.subjectXP,...(remote.achievements?.learning?.subjectXP||{})},lessons:{...state.learning.lessons,...(remote.achievements?.learning?.lessons||{})}},
       position:{...state.position,...(remote.position||{})},lastSaved:remoteSaved,version: APP_VERSION
     };
-    state=normalizeState(merged);state.profile.nameConfirmed=true;state.multiplayer.room=normalizeRoomId(state.multiplayer.room);
+    state=normalizeState(merged);mergeMonotonicProgress(state,{profile:localProfileBefore,medals:remote.medals,learning:remote.achievements?.learning,saveRev:remote.saveRev});mergeMonotonicProgress(state,{profile:remote.profile,medals:remote.medals,learning:remote.achievements?.learning,saveRev:remote.saveRev});state.profile.nameConfirmed=true;state.multiplayer.room=normalizeRoomId(state.multiplayer.room);
     safeLocalSet(STORAGE_KEY,JSON.stringify(state));window.OTTHOS_DB?.save?.(state).catch(()=>{});if(worldGroup&&world?.builds)reconcileWorldBuilds();updatePlayerNameUI();updateHUD();updateLobbyStats();toast('Progresso recuperado do Firebase sem apagar construções locais.','good',2300);return true;
   }
 
@@ -1311,7 +1336,9 @@
   function syncGameAccount(force=false){
     if(window.__OTTHI_DEV_NO_SAVE__===true){clearTimeout(accountSaveTimer);return false;}
     clearTimeout(accountSaveTimer);
-    if(!accountLinked()||accountSyncing)return false;
+    if(window.OTTHI_CONFIG?.testMode)return false;
+    if(!accountLinked())return false;
+    if(accountSyncing){accountSaveTimer=setTimeout(()=>syncGameAccount(force),600);return true;}
     const run=async()=>{
       if(!accountLinked()||accountSyncing)return false;
       const connection=await ensureAccountConnection();if(!connection.ok)return false;
@@ -1357,7 +1384,7 @@
       if(!result.exists)throw new Error('A conta existe, mas ainda não possui uma cópia de progresso. Entre no aparelho onde ela foi criada e toque em “Sincronizar agora”.');
       const recovered=await window.OTTHOS_ACCOUNT.decryptState(result.record,credentials);
       accountSession=window.OTTHOS_ACCOUNT.rememberSession(credentials,remember);
-      state=normalizeState(recovered);state.account={...(state.account||{}),linked:true,accountId:credentials.accountId,username:credentials.username,lastCloudSync:Date.now()};
+      const previousLocal=state;state=normalizeState(recovered);mergeMonotonicProgress(state,previousLocal);state.account={...(state.account||{}),linked:true,accountId:credentials.accountId,username:credentials.username,lastCloudSync:Date.now()};
       state.profile.nameConfirmed=!!sanitizePlayerName(state.profile.name);
       safeLocalSet(STORAGE_KEY,JSON.stringify(state));await window.OTTHOS_DB?.save?.(state);window.OTTHOS_RTDB?.setDisplayName?.(publicPlayerName());
       updatePlayerNameUI();updateHUD();updateLobbyStats();return true;
@@ -3753,11 +3780,11 @@
     // No espaço viário deste mapa, esta normal coloca cada sentido na mão brasileira observada em tela.
     return compactRoute(offsetBrazilianTrafficPath(centerline,1.35,{closed,valid:(x,z)=>pointOnRoad(x,z,.35),factors:[1,.78,.54,0]}));
   }
-  function routeProgressInfo(route,pos){if(!route?.length)return{remaining:0,distance:Infinity,index:0,point:pos,next:pos,instruction:'sem rota'};let total=routeLength(route),before=0,best={distance:Infinity,index:0,t:0,point:route[0],along:0};for(let i=1;i<route.length;i++){const a=route[i-1],b=route[i],p=projectPointToSegment(pos,a,b),d=Math.hypot(pos.x-p.x,pos.z-p.z),seg=Math.hypot(b.x-a.x,b.z-a.z);if(d<best.distance)best={distance:d,index:i-1,t:p.t,point:p,along:before+seg*p.t};before+=seg;}const next=route[Math.min(route.length-1,best.index+1)]||route.at(-1),after=route[Math.min(route.length-1,best.index+2)]||next;const heading=Math.atan2(next.x-best.point.x,next.z-best.point.z),nextHeading=Math.atan2(after.x-next.x,after.z-next.z);let delta=((nextHeading-heading+Math.PI*3)%(Math.PI*2))-Math.PI;const turnDistance=Math.hypot(next.x-best.point.x,next.z-best.point.z);let instruction=turnDistance<4&&after!==next?(delta<-.35?'vire à direita':delta>.35?'vire à esquerda':'siga em frente'):(Math.abs(delta)>.35?`${Math.round(turnDistance)} m até a curva`:'siga em frente');return{...best,total,remaining:Math.max(0,total-best.along),next,after,heading,delta,instruction};}
+  function routeProgressInfo(route,pos){if(!route?.length)return{remaining:0,distance:Infinity,index:0,point:pos,next:pos,instruction:'sem rota'};let total=routeLength(route),before=0,best={distance:Infinity,index:0,t:0,point:route[0],along:0};for(let i=1;i<route.length;i++){const a=route[i-1],b=route[i],p=projectPointToSegment(pos,a,b),d=Math.hypot(pos.x-p.x,pos.z-p.z),seg=Math.hypot(b.x-a.x,b.z-a.z);const cand={distance:d,index:i-1,t:p.t,point:p,along:before+seg*p.t};if(d<best.distance)best=cand;const lastAlong=Number(route._lastAlong||0);if(cand.along>=lastAlong-20&&cand.distance<25&&(!route._bestForward||cand.distance<route._bestForward.distance))route._bestForward=cand;before+=seg;}if(route._bestForward&&route._bestForward.distance<=best.distance+6)best=route._bestForward;route._bestForward=null;route._lastAlong=Math.max(Number(route._lastAlong||0),best.along);const next=route[Math.min(route.length-1,best.index+1)]||route.at(-1),after=route[Math.min(route.length-1,best.index+2)]||next;const heading=Math.atan2(next.x-best.point.x,next.z-best.point.z),nextHeading=Math.atan2(after.x-next.x,after.z-next.z);let delta=((nextHeading-heading+Math.PI*3)%(Math.PI*2))-Math.PI;const turnDistance=Math.hypot(next.x-best.point.x,next.z-best.point.z);let instruction=turnDistance<4&&after!==next?(delta<-.35?'vire à direita':delta>.35?'vire à esquerda':'siga em frente'):(Math.abs(delta)>.35?`${Math.round(turnDistance)} m até a curva`:'siga em frente');return{...best,total,remaining:Math.max(0,total-best.along),next,after,heading,delta,instruction};}
   function remainingRoute(route,pos){const info=routeProgressInfo(route,pos);return compactRoute([{x:pos.x,z:pos.z},info.point,...route.slice(info.index+1)]);}
   function sampleRoute(points,spacing=3.1){const samples=[];for(let i=1;i<points.length;i++){const a=points[i-1],b=points[i],dx=b.x-a.x,dz=b.z-a.z,len=Math.hypot(dx,dz),steps=Math.max(1,Math.floor(len/spacing));for(let s=1;s<=steps;s++){const t=s/steps;samples.push({x:a.x+dx*t,z:a.z+dz*t,angle:Math.atan2(dx,dz)});}}return samples;}
   function createRouteGuide(){if(world.routeGuide)return true;if(!worldGroup||!window.THREE)return false;world.routeGuide=new THREE.Group();world.routeGuide.name='OTTHOS_ROUTE_GUIDE';worldGroup.add(world.routeGuide);const material=mat(0x42eaff,{emissive:0x087fa0,emissiveIntensity:1.45,roughness:.2,transparent:true,opacity:.94});for(let i=0;i<46;i++){const arrow=new THREE.Mesh(new THREE.ConeGeometry(.34,.8,4),material);arrow.rotation.x=Math.PI/2;arrow.visible=false;arrow.frustumCulled=false;world.routeGuide.add(arrow);world.routeArrows.push(arrow);}return true;}
-  function updateRouteGuide(force=false){const focus=navigationFocus();if(!createRouteGuide())return;if(!state.waypoint){world.routeArrows.forEach(a=>a.visible=false);world.routePath=[];return;}const routeInfo=routeProgressInfo(world.routePath,focus),offRoute=routeInfo.distance>7;if(force||!world.routePath.length||(offRoute&&performance.now()-world.routeLastBuild>1400)){world.routeLastBuild=performance.now();world.routePath=navigationRoutePoints(focus,state.waypoint);}const visibleRoute=remainingRoute(world.routePath,focus),samples=sampleRoute(visibleRoute,3.15).filter((_,i)=>i>0).slice(0,world.routeArrows.length);world.routeArrows.forEach((arrow,i)=>{const p=samples[i];arrow.visible=!!p;if(!p)return;arrow.position.set(p.x,groundHeightAt(p.x,p.z)+.28,p.z);arrow.rotation.z=-p.angle;arrow.scale.setScalar(i<6?1.2:1);});}
+  function updateRouteGuide(force=false){const focus=navigationFocus();if(!createRouteGuide())return;if(!state.waypoint){world.routeArrows.forEach(a=>a.visible=false);world.routePath=[];return;}const routeInfo=routeProgressInfo(world.routePath,focus),offRoute=routeInfo.distance>7;if(force||!world.routePath.length||(offRoute&&performance.now()-world.routeLastBuild>4000)){world.routeLastBuild=performance.now();world.routePath=navigationRoutePoints(focus,state.waypoint);}const visibleRoute=remainingRoute(world.routePath,focus),samples=sampleRoute(visibleRoute,3.15).filter((_,i)=>i>0).slice(0,world.routeArrows.length);world.routeArrows.forEach((arrow,i)=>{const p=samples[i];arrow.visible=!!p;if(!p)return;arrow.position.set(p.x,groundHeightAt(p.x,p.z)+.28,p.z);arrow.rotation.z=-p.angle;arrow.scale.setScalar(i<6?1.2:1);});}
   function miniPoint(x,z,scale,w,h){const focus=navigationFocus();return{x:w/2+(x-focus.x)*scale,y:h*.64-(z-focus.z)*scale};}
   function miniMapLogicalSize(canvas){const rect=canvas.getBoundingClientRect(),ratio=Math.min(2,window.devicePixelRatio||1),width=Math.max(180,Math.round(rect.width*ratio)),height=Math.max(110,Math.round(rect.height*ratio));if(canvas.width!==width||canvas.height!==height){canvas.width=width;canvas.height=height;}return{w:width,h:height,ratio};}
   function miniMapScale(w,h){return clamp(Math.min(w/196,h/122),.72,1.75);}
@@ -3885,7 +3912,7 @@
   }
   function onlinePlayerMapLocations(){const presence=window.OTTHOS_RTDB?.getPresence?.()||{};return Object.entries(presence).filter(([,item])=>item&&Number.isFinite(Number(item.x))&&Number.isFinite(Number(item.z))).map(([uid,item])=>({id:`online-${String(uid).replace(/[^A-Za-z0-9_-]/g,'').slice(0,48)}`,name:item.name||'Jogador online',icon:'👤',group:'Jogadores online',x:Number(item.x),z:Number(item.z),navX:Number(item.x),navZ:Number(item.z),description:'Posição individual sincronizada deste participante no bairro atual.',actions:['Marcar no GPS','Encontrar o participante voluntariamente']}));}
   function currentMapLocations(){const all=[...MAP_LOCATIONS,...(typeof expansionMapLocations==='function'?expansionMapLocations():[]),...(typeof venueMapLocations==='function'?venueMapLocations():[]),...(typeof campaignMapLocations==='function'?campaignMapLocations():[]),...(typeof familyMapLocations==='function'?familyMapLocations():[]),...(window.OTTHI_ROOM_WORLD?.mapHouseLocations?.()||[]),...missionMapLocations(),...(typeof coopMissionMapLocations==='function'?coopMissionMapLocations():[]),...onlinePlayerMapLocations()];const unique=new Map();for(const loc of all)if(loc?.id)unique.set(loc.id,loc);return[...unique.values()];}
-  function mapDistance(point){ const focus=navigationFocus();return Math.round(Math.hypot(focus.x-(point.navX??point.x),focus.z-(point.navZ??point.z))); }
+  function mapDistance(point){ const focus=navigationFocus();if(state.waypoint&&world.routePath?.length&&Math.hypot((state.waypoint.navX??state.waypoint.x)-(point.navX??point.x),(state.waypoint.navZ??state.waypoint.z)-(point.navZ??point.z))<3)return Math.round(routeProgressInfo(world.routePath,focus).remaining);return Math.round(Math.hypot(focus.x-(point.navX??point.x),focus.z-(point.navZ??point.z))); }
   let mapSelectedId='';
   const mapViewState={zoom:1,panX:0,panY:0};
   function mapMarkerPlacements(locations,playerPoint,mapWidth=0,mapHeight=0){
@@ -4273,7 +4300,7 @@
     tier:initialAutoTier, sessionTier:initialAutoTier, fps:60, frameAcc:0, frameCount:0, sampleMs:0, lastNow:performance.now(),
     lowSamples:0, highSamples:0, recommendationSamples:0, aiAcc:0, trafficAcc:0, cloudAcc:0, lodAcc:0, uiAcc:0, panelAcc:0, modeAuditAcc:0, renderAcc:0, renderedFrames:0, aiTicks:0, trafficTicks:0, mobile:matchMedia('(pointer:coarse)').matches,
     appliedTier:'',appliedDpr:0,recommendation:initialAutoTier,lastRecommendationSaved:0,lastRenderW:0,lastRenderH:0,resizeTimer:0,cullingEnabled:0,cullingBypassed:0,criticalVisible:0,criticalHidden:0,dynamicVisible:0,dynamicHidden:0,
-    renderScale:1,renderScaleMin:.55,renderScaleMax:1,governorPressure:0,governorRecoveries:0,governorProtections:0,governorReason:'boot',
+    renderScale:1,renderScaleMin:.4,renderScaleMax:1,governorPressure:0,governorRecoveries:0,governorProtections:0,governorReason:'boot',
     cameraAcc:0,loopAcc:0,rafHz:60,rafSampleAcc:0,rafFrames:0,simulationHz:0,simulationFrames:0,simulationSampleAcc:0
   };
   const distanceCullPosition=new THREE.Vector3(),distanceCullScale=new THREE.Vector3();
@@ -4343,7 +4370,7 @@
   function qualityTier(){const requested=requestedQuality();return requested==='high'?'high':requested==='low'?'low':perf.sessionTier;}
   function performanceGovernorState(){return{mode:requestedQuality(),tier:qualityTier(),renderScale:+Number(perf.renderScale||1).toFixed(3),pressure:Number(perf.governorPressure||0),protections:Number(perf.governorProtections||0),recoveries:Number(perf.governorRecoveries||0),reason:String(perf.governorReason||''),rafHz:+Number(perf.rafHz||0).toFixed(1),simulationHz:+Number(perf.simulationHz||0).toFixed(1)};}
   function performanceGovernorProtect(reason='runtime-pressure',strength=1){
-    if(requestedQuality()!=='auto')return performanceGovernorState();
+    if(requestedQuality()==='high')return performanceGovernorState();
     const step=clamp(Number(strength||1),.5,2)*.055,before=perf.renderScale;
     // Pixel work scales with area. Severe mobile pressure must reduce that
     // work promptly instead of spending many samples at an overloaded size.
@@ -4364,7 +4391,7 @@
     // Perfis manuais legados permanecem disponíveis exatamente como antes.
     if(requestedQuality()!=='auto'){
       if(tier==='high')return mobile?1.0:1.35;
-      if(tier==='low') return mobile?.62:.95;
+      if(tier==='low') return (mobile?.62:.72)*clamp(Number(perf.renderScale||1),perf.renderScaleMin,1);
       return mobile?.72:1.08;
     }
     // Automático R16.8.1 preserva o perfil visual equilibrado e regula somente a resolução interna.
@@ -4379,7 +4406,7 @@
     // No automático móvel a iluminação-base não muda: o governor reduz custo por resolução, não por "empobrecer" a cena.
     renderer.toneMappingExposure=requestedQuality()==='auto'&&perf.mobile?.94:tier==='high'?.98:tier==='balanced'?.94:.92;
     if(sunLight){if(!perf.appliedTier){const size=tier==='high'?(perf.mobile?1024:1536):tier==='balanced'?768:512;sunLight.shadow.mapSize.set(size,size);}sunLight.castShadow=tier==='high'&&!perf.mobile;}
-    applyVisualQualityBudget(tier);
+    applyVisualQualityBudget(tier);try{if(worldGroup)lockStableSceneVisibility();}catch{}
     perf.appliedTier=tier;document.body.dataset.renderTier=tier;document.body.dataset.renderGovernor=String(Math.round((perf.renderScale||1)*100));scheduleStableResize(80,true);
   }
   function samplePerformance(dt){
@@ -4389,7 +4416,7 @@
     if(perf.simulationSampleAcc>=1.5){perf.simulationHz=perf.simulationFrames/Math.max(.001,perf.simulationSampleAcc);perf.simulationSampleAcc=0;perf.simulationFrames=0;}
     if(perf.sampleMs<(perf.mobile?2:3))return;
     perf.fps=perf.frameCount/Math.max(.001,perf.frameAcc);perf.frameAcc=0;perf.frameCount=0;perf.sampleMs=0;
-    if(requestedQuality()!=='auto')return;
+    if(requestedQuality()==='high')return;
     const lowRecommendationFps=perf.mobile?26:28,lowProtectionFps=perf.mobile?24:26;
     const target=perf.mobile?30:60,protectFps=Math.max(lowProtectionFps,perf.mobile?26:48),severeFps=perf.mobile?20:24;
     const recommendation=perf.mobile?'balanced':perf.fps<lowRecommendationFps?'balanced':perf.fps>55?'high':'balanced';
@@ -6531,7 +6558,7 @@
     const wheels=[];for(const p of [[-1.48,.47,-2.3],[1.48,.47,-2.3],[-1.48,.47,2.25],[1.48,.47,2.25]]){const wheel=premiumCylinder(.48,.28,0x111720,p[0],p[1],p[2],g,14);wheel.rotation.z=Math.PI/2;wheels.push(wheel);}
     const passengerColors=[0xffd84d,0xff72b6,0x54c7ff];for(let i=0;i<3;i++){const pg=new THREE.Group();pg.position.set(i%2?-.72:.72,1.2,-1.6+i*1.35);g.add(pg);premiumBox(.42,.52,.38,passengerColors[i],0,.25,0,pg);premiumBox(.36,.36,.36,0xffc997,0,.68,0,pg);}
     const runtimePoints=buildBusRoadPath(route),copies=Math.max(1,Number(route.copies||1)),preferredOffset=Math.floor(((copy/copies)+(routeOrder/Math.max(1,BUS_ROUTES.length)))*runtimePoints.length)%runtimePoints.length;let routeOffset=busSpawnIndex(runtimePoints,preferredOffset);const start=runtimePoints[routeOffset],now=performance.now(),bus={id:`bus-${route.id}-${copy+1}`,route,runtimePoints,group:g,pointIndex:(routeOffset+1)%runtimePoints.length,stopUntil:start.stopId?now+1200:0,lastStopId:start.stopId||'',lastStopName:start.stopName||'',wheels,speed:route.speed,currentSpeed:0,targetSpeed:0,seatOffset:new THREE.Vector3(-.72,.94,.55),interiorSeats:8,doorsOpen:!!start.stopId,state:start.stopId?BUS_STATES.DOORS_OPEN:BUS_STATES.SPAWNING,stateSince:now,stateHistory:[],lastProgressAt:now,lastProgressX:start.x,lastProgressZ:start.z,lastRecoveryAt:0,offerStopId:'',openAt:0,closeUntil:0,radius:3.05,incidentLocked:false};g.position.set(start.x,.02,start.z);const nextPoint=runtimePoints[(routeOffset+1)%runtimePoints.length]||start;g.rotation.y=Math.atan2(nextPoint.x-start.x,nextPoint.z-start.z);g.userData.roadPath=runtimePoints;g.userData.trafficCorridor=.95;g.userData.busId=bus.id;worldGroup.add(g);world.buses.push(bus);
-    registerInteractable({id:`board-${bus.id}`,type:'bus',icon:'🚌',label:`Embarcar • ${route.number} ${route.name}`,radius:4.6,priority:210,getPos:()=>({x:bus.group.position.x,z:bus.group.position.z}),action:()=>enterBus(bus)});
+    registerInteractable({id:`board-${bus.id}`,type:'bus',icon:'🚌',label:`Embarcar • ${route.number} ${route.name}`,radius:4.6,priority:210,available:()=>busAtStop(bus),getPos:()=>({x:bus.group.position.x,z:bus.group.position.z}),action:()=>enterBus(bus)});
     for(const point of runtimePoints)if(point.stopId)ensureBusStop(route,point);return bus;
   }
   function createTransitWorld(){
@@ -6549,7 +6576,7 @@
       if(BUS_ROUTES.some(r=>r.id===spec.id))continue;
       if(spec.stops.some(([node])=>!nodes.has(node))||!spec.stops.every(([node],i)=>graphShortest(nodes,adj,node,spec.stops[(i+1)%spec.stops.length][0]).length>0)){console.warn('Linha regional sem conexão viária:',spec.id);continue;}
       const points=spec.stops.map(([node,stopId,stopName])=>({...nodes.get(node),stopId,stopName}));
-      BUS_ROUTES.push({id:spec.id,name:spec.name,number:spec.number,color:spec.color,speed:9.0,copies:1,dwell:5200,laneOffset:1.5,points});
+      BUS_ROUTES.push({id:spec.id,name:spec.name,number:spec.number,color:spec.color,speed:9.0,copies:spec.id==='regional-litoral'?2:1,dwell:5200,laneOffset:1.5,points});
     }
     BUS_ROUTES.forEach((route,routeOrder)=>{for(let copy=0;copy<Math.max(1,Number(route.copies||2));copy++)createBusModel(route,copy,routeOrder);});
     validateBusCoverage();
@@ -6658,7 +6685,7 @@
           bus.group.position.set(target.x,.02,target.z);bus.group.rotation.y=heading;bus.currentSpeed=0;bus.pointIndex=(bus.pointIndex+1)%points.length;bus.lastProgressAt=now;bus.lastProgressX=target.x;bus.lastProgressZ=target.z;
           if(target.stopId){bus.lastStopId=target.stopId;bus.lastStopName=target.stopName||target.stopId;bus.doorsOpen=false;bus.openAt=now+260;bus.stopUntil=now+260+Number(bus.route.dwell||3600);setBusState(bus,BUS_STATES.OPENING_DOORS,'aligned-at-stop');}
           else setBusState(bus,BUS_STATES.MOVING,'waypoint-reached');
-        }else if(now-Number(bus.lastProgressAt||now)>8500&&now-Number(bus.lastRecoveryAt||0)>12000&&trafficFactor>.2){
+        }else if(now-Number(bus.lastProgressAt||now)>8500&&now-Number(bus.lastRecoveryAt||0)>12000){
           recoverBusRoute(bus,'stuck-route');setTimeout(()=>{if(bus.state===BUS_STATES.RECOVERING)setBusState(bus,BUS_STATES.REROUTING,'recovery-cooldown');},450);
         }
       }
@@ -8577,7 +8604,7 @@
     if(player.boating)exitBoat(true);
     if(player.transit.mode||!canEnterMobility(PLAYER_MODES.VEHICLE_PASSENGER))return false;
     player.preVehicleAbilities={scaleMode:player.scaleMode,crouched:player.crouched};clearMovementInputs();player.vehicle=true;player.car.id=vehicleId||target.vehicleId||'online-vehicle';player.car.kind=String(target.vehicleKind||target.vehicleBodyType||'car');player.car.label=String(target.vehicleAppearance?.label||target.vehicleLabel||'Veículo');player.car.passengerOf=hostUid;player.car.passengerUid='';player.car.passengerUids=[];player.car.passengerBotId='';player.car.hostMissingAt=0;player.car._passengerHostSync=null;player.car.speed=0;player.scaleMode='normal';player.crouched=false;
-    if(playerModel)playerModel.visible=false;if(avatarLayer)avatarLayer.visible=false;vehicleVisual.visible=false;els.vehicleBadge.hidden=false;updateVehicleControlsUI();updateRunUI();updateAbilityUI();auditPlayerMode('board-remote-vehicle');toast(`Você entrou como passageiro. O motorista controla ${String(target.vehicleBodyType||'')==='moto'?'a moto':'o veículo'}.`,'good',2500);saveState(true);return true;
+    if(playerModel)playerModel.visible=true;if(avatarLayer)avatarLayer.visible=true;vehicleVisual.visible=false;els.vehicleBadge.hidden=false;updateVehicleControlsUI();updateRunUI();updateAbilityUI();auditPlayerMode('board-remote-vehicle');toast(`Você entrou como passageiro. O motorista controla ${String(target.vehicleBodyType||'')==='moto'?'a moto':'o veículo'}.`,'good',2500);saveState(true);return true;
   }
   function exitVehicle(silent=false){
     if(!player.vehicle)return false;
@@ -9321,6 +9348,16 @@
   }
 
   // ===== MODULE: 26-input-player-physics.js =====
+  let pendingFootMovement=null;
+  function captureFootMovement(x,z){
+    if(Math.hypot(x,z)<=.02)return;
+    pendingFootMovement={x,z,at:performance.now(),steps:3,active:false,sampled:false};
+  }
+  function releaseFootMovement(){
+    if(pendingFootMovement&&!pendingFootMovement.sampled)pendingFootMovement.active=true;
+    else pendingFootMovement=null;
+  }
+  function cancelFootMovement(){pendingFootMovement=null;}
   function resolveMovementInput(){
     const left=input.keys.has('ArrowLeft')||input.keys.has('KeyA');
     const right=input.keys.has('ArrowRight')||input.keys.has('KeyD');
@@ -9333,6 +9370,12 @@
     else if(Math.abs(keyboardX)+Math.abs(keyboardZ)>0){sourceX=keyboardX;sourceZ=keyboardZ;}
     else if(input.joyId!==null||Math.abs(input.joyX)+Math.abs(input.joyZ)>.02){sourceX=input.joyX;sourceZ=input.joyZ;}
     else if(input.gamepadActive){sourceX=input.gamepadX;sourceZ=input.gamepadZ;}
+    const liveFootInput=Math.abs(sourceX)+Math.abs(sourceZ)>.02;
+    if(liveFootInput&&pendingFootMovement)pendingFootMovement.sampled=true;
+    if(!liveFootInput&&pendingFootMovement?.active){
+      if(performance.now()-pendingFootMovement.at>240||!els.modal.hidden||player.vehicle||player.boating||player.transit?.mode)pendingFootMovement=null;
+      else{sourceX=pendingFootMovement.x;sourceZ=pendingFootMovement.z;if(--pendingFootMovement.steps<=0)pendingFootMovement=null;}
+    }
     const worldMode=derivePlayerMode(),streetCountdown=activeRace?.type==='rio-street'&&activeRace.countdown>0;
     const controlMode=streetCountdown||!els.modal.hidden&&!fishingSession?PLAYER_MODES.DISABLED_DURING_MODAL:worldMode;
     const intent=normalizeControlIntent(sourceX,sourceZ,controlMode);
@@ -9344,22 +9387,22 @@
     if(!els.runBtn)return;if(typeof syncSportControlsV705==='function'&&syncSportControlsV705())return;if(typeof mobilityDriverActive==='function'&&mobilityDriverActive()){updateMobilityControlLabels();return;}const active=sprintRequested();els.runBtn.classList.toggle('active',active);const icon=$('b',els.runBtn),label=$('span',els.runBtn);setControlText(icon,'🏃');setControlText(label,'Correr');
   }
   function clearMovementInputs(){
-    input.keys.clear();input.joyId=null;input.joyX=0;input.joyZ=0;
+    input.keys.clear();input.joyId=null;input.joyX=0;input.joyZ=0;pendingFootMovement=null;
     input.gamepadX=0;input.gamepadZ=0;input.gamepadActive=false;
     input.virtualX=0;input.virtualZ=0;input.virtualActive=false;
     input.touchSprint=false;input.gamepadSprint=false;input.isSprinting=false;input.mobilityAccelerate=false;input.mobilityBrake=false;input.mobilityControlSource='';
     input.x=0;input.z=0;input.targetX=0;input.targetZ=0;updateRunUI();
     if(els.joystickKnob)els.joystickKnob.style.transform='translate(-50%,-50%)';
   }
-  function canGroundJump(){return !player.vehicle&&!player.boating&&!player.transit.mode&&(player.swimming||player.grounded||performance.now()-player.lastGrounded<125);}
+  function canGroundJump(){return !player.vehicle&&!player.boating&&!player.transit.mode&&(player.swimming||player.grounded||performance.now()-player.lastGrounded<260);}
   function canAirJump(){return !player.vehicle&&!player.boating&&!player.transit.mode&&!player.swimming&&!player.grounded&&player.airJumpAvailable!==false&&performance.now()-player.lastGrounded>=90;}
   function canJump(){return canGroundJump()||canAirJump();}
-  function requestJump(){if(activeRace?.type==='rio-street'&&activeRace.countdown>0)return;if(typeof handleActiveSportJumpControlV705==='function'&&handleActiveSportJumpControlV705(true))return;if(!els.modal.hidden||paused||player.vehicle||player.boating||player.transit.mode)return;player.jumpBuffer=performance.now()+170;if(canGroundJump())doJump(false);else if(canAirJump())doJump(true);}
-  function doJump(aerial=false){if(aerial?!canAirJump():!canGroundJump())return;state.stats.jumps++;trackDaily('jump',1);player.lastJumpWasAir=!!aerial;if(aerial){player.airJumpAvailable=false;player.vy=Math.max(1.4,player.vy*.18)+8.7;beep(720,65,'sine');vibrate([12,18,12]);}else{player.vy=player.swimming?3.1:10.2;beep(player.swimming?420:540);vibrate(18);}player.grounded=false;player.jumpBuffer=0;}
+  function requestJump(){if(activeRace?.type==='rio-street'&&activeRace.countdown>0)return;if(typeof handleActiveSportJumpControlV705==='function'&&handleActiveSportJumpControlV705(true))return;if(!els.modal.hidden||paused||player.vehicle||player.boating||player.transit.mode)return;player.jumpBuffer=performance.now()+600;if(canGroundJump())doJump(false);else if(canAirJump())doJump(true);}
+  function doJump(aerial=false){if(aerial?!canAirJump():!canGroundJump())return;player.jumpSeq=Number(player.jumpSeq||0)+1;state.stats.jumps++;trackDaily('jump',1);player.lastJumpWasAir=!!aerial;if(aerial){player.airJumpAvailable=false;player.vy=Math.max(1.4,player.vy*.18)+8.7;beep(720,65,'sine');vibrate([12,18,12]);}else{player.vy=player.swimming?3.1:10.2;beep(player.swimming?420:540);vibrate(18);}player.grounded=false;player.jumpBuffer=0;}
   function updatePlayer(dt){
     // Entrada é atualizada em todos os estados. O veículo tem prioridade absoluta:
     // uma animação anterior de sofá/cama/TV nunca pode bloquear aceleração ou direção.
-    resolveMovementInput();
+    resolveMovementInput(dt);
     input.x=lerp(input.x,input.targetX,Math.min(1,dt*34));
     input.z=lerp(input.z,input.targetZ,Math.min(1,dt*34));
     const mag=Math.hypot(input.x,input.z);let ix=input.x,iz=input.z;if(mag>1){ix/=mag;iz/=mag;}if(fishingSession||fishingVisual?.active){ix=0;iz=0;input.x=input.z=input.targetX=input.targetZ=0;}
@@ -9835,12 +9878,12 @@
   function multiplayerV2Enabled(){return guardianMultiplayerAllowed()&&!!window.OTTHOS_RTDB?.publishMotionV2;}
   function multiplayerV2SportType(){if(typeof activeSportControlTypeV705!=='function')return'';const type=String(activeSportControlTypeV705()||'');return MULTIPLAYER_CORE_V2_SPORTS.has(type)?type:'';}
   function multiplayerV2VehiclePose(){const vehicle=player.vehicle&&typeof currentVehicleRef==='function'?currentVehicleRef():null,driver=!!player.vehicle&&!player.car.passengerOf;return{x:driver?Number(player.x):Number(vehicle?.group?.position?.x??player.x),y:driver?Number(player.y):Number(vehicle?.group?.position?.y??player.y),z:driver?Number(player.z):Number(vehicle?.group?.position?.z??player.z),r:driver?Number(player.car.heading||player.facing):Number(vehicle?.group?.rotation?.y??vehicle?.heading??player.car.heading??player.facing)};}
-  function multiplayerV2MotionMode(){if(player.vehicle)return player.car.passengerOf?'vehicle-passenger':'vehicle-driver';if(player.boating)return player.boat.passengerOf?'boat-passenger':'boat-driver';if(player.transit?.mode)return`transit-${player.transit.mode}`;if(player.swimming)return'swim';if(player.crouched)return'crouch';return Math.hypot(Number(player.vx||0),Number(player.vz||0))>.2?'walk':'idle';}
+  function multiplayerV2MotionMode(){if(player.vehicle)return player.car.passengerOf?'vehicle-passenger':'vehicle-driver';if(player.boating)return player.boat.passengerOf?'boat-passenger':'boat-driver';if(player.transit?.mode)return`transit-${player.transit.mode}`;if(player.swimming)return'swim';if(!player.grounded)return'air';if(player.crouched)return'crouch';return Math.hypot(Number(player.vx||0),Number(player.vz||0))>.2?'walk':'idle';}
   function multiplayerV2LocalMotionPayload(){
     const vehicle=multiplayerV2VehiclePose(),sport=multiplayerV2SportType();multiplayerV2Runtime.motionSeq++;
-    return{v:MULTIPLAYER_CORE_V2_PROTOCOL,seq:multiplayerV2Runtime.motionSeq,t:Date.now(),x:+Number(player.x||0).toFixed(3),y:+Number(player.y||0).toFixed(3),z:+Number(player.z||0).toFixed(3),r:+Number(player.facing||0).toFixed(4),...familyCarryPresence(),vx:+Number(player.vx||0).toFixed(3),vy:+Number(player.vy||0).toFixed(3),vz:+Number(player.vz||0).toFixed(3),mode:multiplayerV2MotionMode(),vehicle:!!player.vehicle,vehicleId:String(player.car?.id||''),vehicleRole:player.vehicle?(player.car.passengerOf?'passenger':'driver'):'',vehiclePassengerOf:String(player.car?.passengerOf||''),vehicleX:+vehicle.x.toFixed(3),vehicleY:+vehicle.y.toFixed(3),vehicleZ:+vehicle.z.toFixed(3),vehicleR:+vehicle.r.toFixed(4),vehicleSpeed:+Number(player.car?.speed||0).toFixed(3),steer:+Number(input?.joyX||0).toFixed(3),boating:!!player.boating,boatId:String(state.boats?.activeBoatId||''),boatRole:player.boating?(player.boat.passengerOf?'passenger':'driver'):'',passengerOf:String(player.boat?.passengerOf||''),sport};
+    return{v:MULTIPLAYER_CORE_V2_PROTOCOL,seq:multiplayerV2Runtime.motionSeq,t:Date.now(),x:+Number(player.x||0).toFixed(3),y:+Number(player.y||0).toFixed(3),z:+Number(player.z||0).toFixed(3),r:+Number(player.facing||0).toFixed(4),...familyCarryPresence(),vx:+Number(player.vx||0).toFixed(3),vy:+Number(player.vy||0).toFixed(3),vz:+Number(player.vz||0).toFixed(3),mode:multiplayerV2MotionMode(),grounded:!!player.grounded,jumpSeq:Number(player.jumpSeq||0),vehicle:!!player.vehicle,vehicleId:String(player.car?.id||''),vehicleRole:player.vehicle?(player.car.passengerOf?'passenger':'driver'):'',vehiclePassengerOf:String(player.car?.passengerOf||''),vehicleX:+vehicle.x.toFixed(3),vehicleY:+vehicle.y.toFixed(3),vehicleZ:+vehicle.z.toFixed(3),vehicleR:+vehicle.r.toFixed(4),vehicleSpeed:+Number(player.car?.speed||0).toFixed(3),steer:+Number(input?.joyX||0).toFixed(3),boating:!!player.boating,boatId:String(state.boats?.activeBoatId||''),boatRole:player.boating?(player.boat.passengerOf?'passenger':'driver'):'',passengerOf:String(player.boat?.passengerOf||''),sport};
   }
-  function multiplayerV2MotionKey(p){return[p.mode,p.vehicle?1:0,p.vehicleId,p.vehicleRole,p.vehiclePassengerOf,p.boating?1:0,p.boatId,p.boatRole,p.sport,Math.round(p.x*20),Math.round(p.y*20),Math.round(p.z*20),Math.round(p.r*30),Math.round(p.vehicleX*20),Math.round(p.vehicleZ*20),Math.round(p.vehicleR*30),Math.round(p.vehicleSpeed*4)].join('|');}
+  function multiplayerV2MotionKey(p){return[p.mode,p.jumpSeq||0,p.grounded?1:0,p.vehicle?1:0,p.vehicleId,p.vehicleRole,p.vehiclePassengerOf,p.boating?1:0,p.boatId,p.boatRole,p.sport,Math.round(p.x*20),Math.round(p.y*20),Math.round(p.z*20),Math.round(p.r*30),Math.round(p.vehicleX*20),Math.round(p.vehicleZ*20),Math.round(p.vehicleR*30),Math.round(p.vehicleSpeed*4)].join('|');}
   function multiplayerV2PushMotion(uid,data={}){
     uid=String(uid||'');if(!uid||uid===multiplayerV2OwnUid())return;let channel=multiplayerV2Runtime.motion.get(uid);if(!channel){channel={items:[],lastSeq:-1,lastRecv:0,intervals:[],jitter:0};multiplayerV2Runtime.motion.set(uid,channel);}const seq=Number(data.seq||0),recv=performance.now();if(seq&&seq<=channel.lastSeq){const last=channel.items.at(-1),newSession=seq<channel.lastSeq&&recv-channel.lastRecv>=1800&&Number(data.updatedAt||0)>Number(last?.updatedAt||0);if(!newSession){multiplayerV2Runtime.dropped++;return;}channel.items.length=0;channel.intervals.length=0;channel.lastSeq=-1;channel.lastRecv=0;channel.jitter=0;}if(channel.lastRecv){const interval=recv-channel.lastRecv;if(interval>12&&interval<1600){channel.intervals.push(interval);if(channel.intervals.length>18)channel.intervals.shift();const avg=channel.intervals.reduce((a,b)=>a+b,0)/channel.intervals.length,jitter=channel.intervals.reduce((a,b)=>a+Math.abs(b-avg),0)/channel.intervals.length;channel.jitter=jitter;multiplayerV2Runtime.avgIntervalMs=lerp(multiplayerV2Runtime.avgIntervalMs||avg,avg,.18);multiplayerV2Runtime.jitterMs=lerp(multiplayerV2Runtime.jitterMs||jitter,jitter,.18);}}
     channel.lastRecv=recv;channel.lastSeq=Math.max(channel.lastSeq,seq);const item={...data,recv};channel.items.push(item);if(channel.items.length>14)channel.items.splice(0,channel.items.length-14);multiplayerV2Runtime.maxBuffer=Math.max(multiplayerV2Runtime.maxBuffer,channel.items.length);
@@ -9868,7 +9911,7 @@
   function multiplayerV2ClaimAuthority(){const api=window.OTTHOS_RTDB;if(!api?.claimWorldAuthorityV2||multiplayerV2Runtime.authorityPromise)return;multiplayerV2Runtime.authorityPromise=Promise.resolve(api.claimWorldAuthorityV2()).finally(()=>{multiplayerV2Runtime.authorityPromise=null;});}
   function multiplayerV2PublishWorkshopEvent(){if(typeof workshopMechanicActionSnapshot!=='function'||!window.OTTHOS_RTDB?.sendEventV2)return;const snapshot=workshopMechanicActionSnapshot(),sig=String(snapshot?.workshopActionSig||'');if(!sig||sig===multiplayerV2Runtime.lastWorkshopSig)return;multiplayerV2Runtime.lastWorkshopSig=sig;multiplayerV2Runtime.workshopEventAt=performance.now();window.OTTHOS_RTDB.sendEventV2('workshop-action',snapshot).catch(()=>{});}
   function updateMultiplayerNetworkV2(dt){
-    if(!multiplayerV2Enabled()||!window.OTTHOS_RTDB?.connected?.())return false;const now=performance.now(),payload=multiplayerV2LocalMotionPayload(),key=multiplayerV2MotionKey(payload),moving=Math.hypot(Number(payload.vx||0),Number(payload.vz||0))>.08||Math.abs(Number(payload.vehicleSpeed||0))>.08,interval=payload.vehicle?82:moving?96:170,heartbeat=760,changed=key!==multiplayerV2Runtime.lastMotionKey;if((changed&&now-multiplayerV2Runtime.lastMotionAt>=interval)||now-multiplayerV2Runtime.lastMotionAt>=heartbeat){multiplayerV2Runtime.lastMotionAt=now;multiplayerV2Runtime.lastMotionKey=key;window.OTTHOS_RTDB.publishMotionV2(payload,false).catch(()=>{});}
+    if(!multiplayerV2Enabled()||!window.OTTHOS_RTDB?.connected?.())return false;const now=performance.now(),payload=multiplayerV2LocalMotionPayload(),key=multiplayerV2MotionKey(payload),moving=Math.hypot(Number(payload.vx||0),Number(payload.vz||0))>.08||Math.abs(Number(payload.vy||0))>.5||!payload.grounded||Math.abs(Number(payload.vehicleSpeed||0))>.08,interval=payload.vehicle?82:moving?82:170,heartbeat=760,changed=key!==multiplayerV2Runtime.lastMotionKey;if((changed&&now-multiplayerV2Runtime.lastMotionAt>=interval)||now-multiplayerV2Runtime.lastMotionAt>=heartbeat){multiplayerV2Runtime.lastMotionAt=now;multiplayerV2Runtime.lastMotionKey=key;window.OTTHOS_RTDB.publishMotionV2(payload,false).catch(()=>{});}
     if(now-multiplayerV2Runtime.authorityCheckAt>1450){multiplayerV2Runtime.authorityCheckAt=now;multiplayerV2ClaimAuthority();}
     if(multiplayerV2IsWorldAuthority()&&now-multiplayerV2Runtime.lastWorldAt>220&&typeof sharedWorldCaptureScene==='function'){multiplayerV2Runtime.lastWorldAt=now;window.OTTHOS_RTDB.publishWorldV2(sharedWorldCaptureScene(220),false).catch(()=>{});}
     multiplayerV2PublishWorkshopEvent();const sport=multiplayerV2SportType();if(sport&&multiplayerV2SportOnline(sport)&&now-multiplayerV2Runtime.sportAuthorityAt>1400&&window.OTTHOS_RTDB?.claimSportAuthorityV2){multiplayerV2Runtime.sportAuthorityAt=now;window.OTTHOS_RTDB.claimSportAuthorityV2(sport).catch(()=>{});}if(sport==='kart'&&multiplayerV2SportOnline(sport)&&!multiplayerV2SportIsHost(sport)&&now-multiplayerV2Runtime.lastSportActionAt>180){const k=SPORTS_V705?.kart,track=k&&typeof v705TrackDistance==='function'?v705TrackDistance(k,player.x,player.z):null;multiplayerV2SendSportInput('kart','progress',{progress:Number(track?.t||0),checkpoint:Number(k?.expected||0),lap:Number(k?.lap||0)},true);}return true;
@@ -9902,10 +9945,12 @@
   function guardianCommunicationAllowed(){return guardianMultiplayerAllowed()&&state.guardian?.communicationEnabled!==false;}
   function guardianChatAllowed(){return guardianCommunicationAllowed()&&state.guardian?.chatEnabled!==false;}
   function publicPlayerName(){
+    if(window.OTTHI_CONFIG?.showDisplayNames){const clean=typeof sanitizePlayerName==='function'?sanitizePlayerName(state.profile.name||''):String(state.profile.name||'').trim().slice(0,18);if(clean)return clean;}
     const source=window.OTTHOS_RTDB?.uid||state.profile.playerId||'0000',suffix=String(source).replace(/[^a-z0-9]/gi,'').slice(-4).toUpperCase().padStart(4,'0');
     return`Jogador ${suffix}`;
   }
   function remotePlayerName(value,uid=''){
+    if(window.OTTHI_CONFIG?.showDisplayNames){const clean=String(value||'').replace(/[<>&"']/g,'').trim().slice(0,18);if(clean&&!/^Jogador [A-Z0-9]{4}$/.test(clean))return clean;}
     const suffix=String(uid||'0000').replace(/[^a-z0-9]/gi,'').slice(-4).toUpperCase().padStart(4,'0');return`Jogador ${suffix}`;
   }
   function sanitizeRemoteSession(value={}){
@@ -10507,7 +10552,7 @@
     // Limit catch-up CPU work, not the physical timestep. Retain the remaining
     // accumulator for later frames, subject to the existing .6s safety cap.
     const now=()=>globalThis.performance?.now?.()??0,workStarted=now();
-    let steps=0;while(running&&perf.loopAcc+1e-9>=interval&&steps<18){
+    perf.frameBuckets=new Set();let steps=0;while(running&&perf.loopAcc+1e-9>=interval&&steps<18){
       perf.loopAcc=Math.max(0,perf.loopAcc-interval);stepWorldSimulation(interval);steps++;
       if(now()-workStarted>=12){perf.catchUpBudgetHits=Number(perf.catchUpBudgetHits||0)+1;break;}
     }
@@ -10541,17 +10586,17 @@
       if(activeRace)updateRace(dt);if(typeof updateCoopVisuals==='function')updateCoopVisuals(dt);if(typeof updateWorldSportsV704==='function')updateWorldSportsV704(dt);if(typeof updateOttoviasHighway==='function')updateOttoviasHighway(dt);
 
       perf.uiAcc+=dt;const uiRate=tier==='high'?1/20:tier==='balanced'?1/12:1/8;
-      if(perf.uiAcc>=uiRate){const step=perf.uiAcc;perf.uiAcc=0;updateCareerMissions();if(typeof updateCoopMissions==='function')updateCoopMissions(step);updateNeeds(step);updateNavigation(step);}
+      if(perf.uiAcc>=uiRate&&!(perf.frameBuckets?.has('ui'))){perf.frameBuckets?.add('ui');const step=perf.uiAcc;perf.uiAcc=0;updateCareerMissions();if(typeof updateCoopMissions==='function')updateCoopMissions(step);updateNeeds(step);updateNavigation(step);}
 
       perf.trafficAcc+=dt;const trafficRate=tier==='high'?1/24:tier==='balanced'?1/15:1/10;
-      if(perf.trafficAcc>=trafficRate){const trafficStep=Math.min(.1,perf.trafficAcc);perf.trafficAcc=Math.max(0,perf.trafficAcc-trafficStep);if(typeof sharedWorldIsAuthority!=='function'||sharedWorldIsAuthority()){const trafficBefore=captureTrafficPositions();updateTransitWorld(trafficStep);perf.trafficTicks++;updatePoliceSystem(trafficStep);updateFireService(trafficStep);resolveTrafficOverlaps(trafficBefore);updateTrafficIncidents(trafficStep);}}
+      if(perf.trafficAcc>=trafficRate&&!(perf.frameBuckets?.has('traffic'))){perf.frameBuckets?.add('traffic');const trafficStep=Math.min(.1,perf.trafficAcc);perf.trafficAcc=Math.max(0,perf.trafficAcc-trafficStep);if(typeof sharedWorldIsAuthority!=='function'||sharedWorldIsAuthority()){const trafficBefore=captureTrafficPositions();updateTransitWorld(trafficStep);perf.trafficTicks++;updatePoliceSystem(trafficStep);updateFireService(trafficStep);resolveTrafficOverlaps(trafficBefore);updateTrafficIncidents(trafficStep);}}
 
       perf.aiAcc+=dt;const aiRate=tier==='high'?1/20:tier==='balanced'?1/14:1/9;
-      if(perf.aiAcc>=aiRate){const step=Math.min(.11,perf.aiAcc);perf.aiAcc=Math.max(0,perf.aiAcc-step);if(typeof sharedWorldIsAuthority!=='function'||sharedWorldIsAuthority()){updateNPCs(step);perf.aiTicks++;updateNpcSociety(step);}if(!(typeof otGames!=='undefined'&&otGames.active))updateEnemies(step);updateMultiplayer(step);updateLifeActivities(step);if(!(typeof otGames!=='undefined'&&otGames.active))updateAdventure(step);}
+      if(perf.aiAcc>=aiRate&&!(perf.frameBuckets?.has('ai'))){perf.frameBuckets?.add('ai');const step=Math.min(.11,perf.aiAcc);perf.aiAcc=Math.max(0,perf.aiAcc-step);if(typeof sharedWorldIsAuthority!=='function'||sharedWorldIsAuthority()){updateNPCs(step);perf.aiTicks++;updateNpcSociety(step);}if(!(typeof otGames!=='undefined'&&otGames.active))updateEnemies(step);updateMultiplayer(step);updateLifeActivities(step);if(!(typeof otGames!=='undefined'&&otGames.active))updateAdventure(step);}
 
       perf.lodAcc+=dt;const lodRate=tier==='high'?1/10:tier==='balanced'?1/6:1/4;
-      if(perf.lodAcc>=lodRate){const step=perf.lodAcc;perf.lodAcc=0;updateVisualLOD(step);}
-      perf.cloudAcc+=dt;const cloudRate=tier==='high'?1/12:tier==='balanced'?1/8:1/5;if(perf.cloudAcc>=cloudRate){const step=perf.cloudAcc;perf.cloudAcc=0;updateClouds(step);}
+      if(perf.lodAcc>=lodRate&&!(perf.frameBuckets?.has('lod'))){perf.frameBuckets?.add('lod');const step=perf.lodAcc;perf.lodAcc=0;updateVisualLOD(step);}
+      perf.cloudAcc+=dt;const cloudRate=tier==='high'?1/12:tier==='balanced'?1/8:1/5;if(perf.cloudAcc>=cloudRate&&!(perf.frameBuckets?.has('cloud'))){perf.frameBuckets?.add('cloud');const step=perf.cloudAcc;perf.cloudAcc=0;updateClouds(step);}
       perf.modeAuditAcc+=dt;if(perf.modeAuditAcc>=.75){perf.modeAuditAcc=0;ensureViewportCoherence();auditPlayerMode('loop');}
       perf.panelAcc+=dt;if(perf.panelAcc>=1){perf.panelAcc=0;refreshTechnicalPanel();}
     }
@@ -10603,11 +10648,14 @@
 
   function setupControls(){
     if(inRioMap()||rioCompactWorld())rioBindBuildingPointer();
-    const resetJoy=()=>{input.joyId=null;input.joyX=0;input.joyZ=0;els.joystickKnob.style.transform='translate(-50%,-50%)';};
+    const resetJoy=(cancelled=false)=>{const hadJoy=input.joyId!==null&&input.joyId!==undefined;input.joyId=null;input.joyX=0;input.joyZ=0;els.joystickKnob.style.transform='translate(-50%,-50%)';if(hadJoy){if(cancelled)cancelFootMovement();else releaseFootMovement();}};
+    window.addEventListener('blur',()=>{input.keys.clear();cancelFootMovement();});
     els.joystick.addEventListener('pointerdown',e=>{e.preventDefault();if(input.joyId!==null&&input.joyId!==undefined)return;input.joyId=e.pointerId;safePointerCapture(els.joystick,e.pointerId);updateJoy(e);});
     els.joystick.addEventListener('pointermove',e=>{if(e.pointerId===input.joyId)updateJoy(e);});
-    for(const type of ['pointerup','pointercancel','lostpointercapture'])els.joystick.addEventListener(type,e=>{if(e.pointerId===input.joyId)resetJoy();});
-    function updateJoy(e){const r=els.joystick.getBoundingClientRect(),cx=r.left+r.width/2,cy=r.top+r.height/2,max=r.width*.32;let dx=e.clientX-cx,dy=e.clientY-cy;const mag=Math.hypot(dx,dy);if(mag>max){dx=dx/mag*max;dy=dy/mag*max;}input.joyX=dx/max;input.joyZ=-dy/max;els.joystickKnob.style.transform=`translate(calc(-50% + ${dx}px),calc(-50% + ${dy}px))`;}
+    els.joystick.addEventListener('pointerup',e=>{if(e.pointerId===input.joyId)resetJoy(false);});
+    els.joystick.addEventListener('pointercancel',e=>{if(e.pointerId===input.joyId)resetJoy(true);});
+    els.joystick.addEventListener('lostpointercapture',e=>{if(e.pointerId===input.joyId)resetJoy(false);});
+    function updateJoy(e){const r=els.joystick.getBoundingClientRect(),cx=r.left+r.width/2,cy=r.top+r.height/2,max=r.width*.32;let dx=e.clientX-cx,dy=e.clientY-cy;const mag=Math.hypot(dx,dy);if(mag>max){dx=dx/mag*max;dy=dy/mag*max;}input.joyX=dx/max;input.joyZ=-dy/max;captureFootMovement(input.joyX,input.joyZ);els.joystickKnob.style.transform=`translate(calc(-50% + ${dx}px),calc(-50% + ${dy}px))`;}
     const press=(el,fn)=>el?.addEventListener('pointerdown',e=>{e.preventDefault();e.stopPropagation();fn();},{passive:false});
     press(els.actionBtn,doAction);press(els.vehicleActionBtn,doVehicleContextAction);
     const setTouchSprint=active=>{input.touchSprint=!!active;updateRunUI();};
@@ -10619,7 +10667,7 @@
     press(els.cameraNearBtn,()=>adjustCamera(-1.6));press(els.cameraFarBtn,()=>adjustCamera(1.6));press(els.cameraResetBtn,()=>{cameraZoom=0;cameraPitch=.28;cameraYaw=currentHouse?0:player.facing;state.settings.cameraZoom=0;state.settings.cameraPitch=.28;saveState();toast('Câmera centralizada.','good',900);});
     els.miniNav?.addEventListener('click',openMap);press(els.specialBtn,firePower);press(els.crouchBtn,()=>toggleCrouch());press(els.miniBtn,()=>setScaleMode('mini'));press(els.normalBtn,()=>setScaleMode('normal'));press(els.giantBtn,()=>setScaleMode('giant'));press(els.spinBtn,spinPlayer);
     [els.quickBar,els.inventoryBtn,els.buildBtn,els.mapBtn,els.gameSettingsBtn].forEach(el=>el?.addEventListener('pointerdown',e=>e.stopPropagation()));
-    window.addEventListener('keydown',e=>{input.keys.add(e.code);if(['Space','KeyE','KeyF','KeyC','Digit1','Digit2','Digit3','KeyR','KeyQ','ShiftLeft','ShiftRight'].includes(e.code))e.preventDefault();if(mobilityDriverActive()&&e.code==='ShiftLeft'){input.mobilityAccelerate=true;input.mobilityBrake=false;}if(mobilityDriverActive()&&e.code==='Space'){input.mobilityBrake=true;input.mobilityAccelerate=false;}updateRunUI();updateMobilityControlLabels();if(e.code==='Space'&&!mobilityDriverActive())requestJump();if(e.code==='KeyE')doAction();if(e.code==='KeyF')firePower();if(e.code==='KeyC')toggleCrouch();if(e.code==='Digit1')setScaleMode('mini');if(e.code==='Digit2')setScaleMode('normal');if(e.code==='Digit3')setScaleMode('giant');if(e.code==='KeyR')spinPlayer();if(e.code==='KeyQ'&&buildMode)rotateBuildPreview();if(e.code==='Escape'){e.preventDefault();if(!running)return;if(buildMode){endBuildMode('cancelled');return;}if(pauseMenuOpen)closeModal();else if(!els.modal.hidden)closeModal();else openPauseMenu();}});window.addEventListener('keyup',e=>{input.keys.delete(e.code);if(e.code==='ShiftLeft'||e.code==='ShiftRight')input.mobilityAccelerate=false;if(e.code==='Space')input.mobilityBrake=false;updateRunUI();updateMobilityControlLabels();});
+    window.addEventListener('keydown',e=>{input.keys.add(e.code);if(['KeyW','KeyA','KeyS','KeyD','ArrowUp','ArrowDown','ArrowLeft','ArrowRight'].includes(e.code))captureFootMovement((input.keys.has('KeyD')||input.keys.has('ArrowRight')?1:0)-(input.keys.has('KeyA')||input.keys.has('ArrowLeft')?1:0),(input.keys.has('KeyW')||input.keys.has('ArrowUp')?1:0)-(input.keys.has('KeyS')||input.keys.has('ArrowDown')?1:0));if(e.code==='Space'&&e.repeat)return;if(['Space','KeyE','KeyF','KeyC','Digit1','Digit2','Digit3','KeyR','KeyQ','ShiftLeft','ShiftRight'].includes(e.code))e.preventDefault();if(mobilityDriverActive()&&e.code==='ShiftLeft'){input.mobilityAccelerate=true;input.mobilityBrake=false;}if(mobilityDriverActive()&&e.code==='Space'){input.mobilityBrake=true;input.mobilityAccelerate=false;}updateRunUI();updateMobilityControlLabels();if(e.code==='Space'&&!mobilityDriverActive())requestJump();if(e.code==='KeyE')doAction();if(e.code==='KeyF')firePower();if(e.code==='KeyC')toggleCrouch();if(e.code==='Digit1')setScaleMode('mini');if(e.code==='Digit2')setScaleMode('normal');if(e.code==='Digit3')setScaleMode('giant');if(e.code==='KeyR')spinPlayer();if(e.code==='KeyQ'&&buildMode)rotateBuildPreview();if(e.code==='Escape'){e.preventDefault();if(!running)return;if(buildMode){endBuildMode('cancelled');return;}if(pauseMenuOpen)closeModal();else if(!els.modal.hidden)closeModal();else openPauseMenu();}});window.addEventListener('keyup',e=>{input.keys.delete(e.code);if(['KeyW','KeyA','KeyS','KeyD','ArrowUp','ArrowDown','ArrowLeft','ArrowRight'].includes(e.code)&&![...input.keys].some(k=>['KeyW','KeyA','KeyS','KeyD','ArrowUp','ArrowDown','ArrowLeft','ArrowRight'].includes(k)))releaseFootMovement();if(e.code==='ShiftLeft'||e.code==='ShiftRight')input.mobilityAccelerate=false;if(e.code==='Space')input.mobilityBrake=false;updateRunUI();updateMobilityControlLabels();});
     els.stage.addEventListener('pointerdown',e=>{if(e.target!==renderer?.domElement||input.cameraDrag)return;input.cameraDrag={id:e.pointerId,x:e.clientX,y:e.clientY};safePointerCapture(els.stage,e.pointerId);});
     els.stage.addEventListener('pointermove',e=>{const d=input.cameraDrag;if(!d||d.id!==e.pointerId)return;const dx=e.clientX-d.x,dy=e.clientY-d.y;cameraYaw-=dx*.006;cameraPitch=clamp(cameraPitch+dy*.0042,-.55,1.35);state.settings.cameraPitch=+cameraPitch.toFixed(3);d.x=e.clientX;d.y=e.clientY;});
     const endDrag=e=>{if(input.cameraDrag?.id===e.pointerId)input.cameraDrag=null;};els.stage.addEventListener('pointerup',endDrag);els.stage.addEventListener('pointercancel',endDrag);
@@ -11624,7 +11672,7 @@ function build(T,key,H){
   const legacyApplyVehicleAppearance=applyVehicleAppearance;
   applyVehicleAppearance=function applyVehicleAppearanceWorld(vehicle){legacyApplyVehicleAppearance(vehicle);if(vehicleVisual&&vehicle?.id)applyWorldVehicleModulesToGroup(vehicleVisual,vehicle.id);};
   const legacyRegisterVehicleImpact=registerVehicleImpact;
-  registerVehicleImpact=function registerVehicleImpactWorld(){const vehicle=currentVehicleRef(),id=vehicle?.id||player.car.id;legacyRegisterVehicleImpact();if(!id)return;const before=Number(state.vehicles.partDurability[id]??100),after=clamp(before-5,0,100);state.vehicles.partDurability[id]=after;if(vehicle?.group)applyWorldVehicleModulesToGroup(vehicle.group,id);if(player.vehicle&&vehicleVisual)applyWorldVehicleModulesToGroup(vehicleVisual,id);if(before>20&&after<=20)toast('Uma peça externa ficou solta. Visite a oficina para reparar.','warn',2400);saveState();};
+  registerVehicleImpact=function registerVehicleImpactWorld(){const vehicle=currentVehicleRef(),id=vehicle?.id||player.car.id;legacyRegisterVehicleImpact();if(!id)return;const before=Number(state.vehicles.partDurability[id]??100),after=before;if(vehicle?.group)applyWorldVehicleModulesToGroup(vehicle.group,id);if(player.vehicle&&vehicleVisual)applyWorldVehicleModulesToGroup(vehicleVisual,id);if(before>20&&after<=20)toast('Uma peça externa ficou solta. Visite a oficina para reparar.','warn',2400);saveState();};
   function vehicleCatalogOptions(field,selected){return OTTHI_WORLD_VEHICLE_CATALOG[field].map(([id,name])=>`<button class="avatar-option ${selected===id?'selected':''}" data-world-vehicle-field="${field}" data-world-vehicle-value="${id}"><b>${field==='wheels'?'◉':field==='roof'?'▰':field==='lights'?'✦':'▣'}</b><span>${name}</span></button>`).join('');}
   function openWorldModularGarage(vehicleId=''){
     ensurePlayerGarageState();const owned=state.vehicles.owned||[],all=world?.vehicles||[],currentId=player.car.id,available=all.filter(item=>owned.includes(item.id)||item.id===currentId),resolved=vehicleId||currentId||state.vehicles.primaryId||state.vehicles.lastUsedId||available[0]?.id||'garage-orange',vehicle=vehicleById(resolved)||available[0],id=vehicle?.id||resolved,parts=worldVehicleParts(id),durability=Number(state.vehicles.partDurability[id]||100);
@@ -11661,13 +11709,15 @@ function build(T,key,H){
   }
   function updateVehicleDebrisV704(dt){for(let i=VEHICLE_DAMAGE_V704.debris.length-1;i>=0;i--){const p=VEHICLE_DAMAGE_V704.debris[i];p.life-=dt;p.vy-=8.5*dt;p.mesh.position.x+=p.vx*dt;p.mesh.position.y=Math.max(.08,p.mesh.position.y+p.vy*dt);p.mesh.position.z+=p.vz*dt;p.mesh.rotation.x+=dt*3;p.mesh.rotation.z+=dt*2.2;if(p.mesh.position.y<=.08){p.vx*=.82;p.vz*=.82;p.vy=0;}if(p.life<=0){worldGroup.remove(p.mesh);if(typeof disposeDetachedVisual==='function')disposeDetachedVisual(p.mesh);VEHICLE_DAMAGE_V704.debris.splice(i,1);}}}
   function applyVehicleImpactDamageV704(vehicle,impactSpeed,baseline=null){
-    const speed=Math.abs(Number(impactSpeed||0));if(speed<1.2)return vehicleDurabilityV704(vehicle);const before=Number.isFinite(Number(baseline))?clamp(Number(baseline),0,100):vehicleDurabilityV704(vehicle),damage=speed<4?4:speed<8?10:speed<12?20:speed<16?35:before,after=setVehicleDurabilityV704(vehicle,before-damage,speed>=16?'destructive-impact':speed>=12?'strong-impact':'impact');
+    const speed=Math.abs(Number(impactSpeed||0));if(speed<1.2)return vehicleDurabilityV704(vehicle);const before=Number.isFinite(Number(baseline))?clamp(Number(baseline),0,100):vehicleDurabilityV704(vehicle),damage=speed<4?3:speed<8?8:speed<12?16:speed<16?28:speed<20?45:before,after=setVehicleDurabilityV704(vehicle,before-damage,speed>=16?'destructive-impact':speed>=12?'strong-impact':'impact');
     if(speed>=8)spawnVehicleDebrisV704(vehicle,damage/12);if(after<=0){player.car.speed=0;player.vx=0;player.vz=0;player.car.broken=true;if(typeof stopEngineSound==='function')stopEngineSound();vibrate([70,60,90]);toast('O veículo quebrou. Ele não pode continuar: repare ou solicite reboque.','warn',3600);setTimeout(()=>{const active=typeof currentVehicleRef==='function'?currentVehicleRef():vehicle;if(player.vehicle&&vehicleBrokenV704(active))openBrokenVehicleOptionsV704(active);},650);}else if(after<25)toast(`Veículo muito danificado: ${after}% de integridade. Procure a oficina.`,'warn',2800);else toast(`Batida: integridade ${after}%.`,'warn',1300);saveState(true);return after;
   }
   function nearestRepairableVehicleV704(){let best=null,dist=Infinity;for(const v of world.vehicles||[]){if(v.npcServiceCollected)continue;const x=v===currentVehicleRef?.()?player.x:Number(v.group?.position?.x??v.x),z=v===currentVehicleRef?.()?player.z:Number(v.group?.position?.z??v.z),d=Math.hypot(player.x-x,player.z-z);if(d<dist){dist=d;best=v;}}return best;}
   function repairVehicleV704(idOrVehicle,vehicleMaybe=null){
     const vehicle=typeof idOrVehicle==='object'?idOrVehicle:(vehicleMaybe||vehicleById?.(String(idOrVehicle))),id=typeof idOrVehicle==='string'?idOrVehicle:vehicle?.id;if(!id)return false;ensureVehicleDamageStateV704();const current=vehicleDurabilityV704(vehicle||{id});if(current>=100){toast('Este veículo já está em perfeito estado.','good');return true;}
-    const missing=100-current,coins=Math.max(8,Math.ceil(missing*.42)),stone=Math.max(1,Math.ceil(missing/35)),wood=Math.max(1,Math.ceil(missing/50)),mechanicJob=state.career?.activeJob?.id==='gather'&&String(state.career.activeJob.mechanicVehicleId||'')===String(id);if(!mechanicJob&&(state.profile.coins<coins||(state.inventory.stone||0)<stone||(state.inventory.wood||0)<wood)){toast(`Reparo exige ${coins} moedas, ${stone} pedra(s) e ${wood} madeira(s).`,'warn',3000);return false;}
+    const missing=100-current,coins=Math.max(8,Math.ceil(missing*.42)),stone=Math.max(1,Math.ceil(missing/35)),wood=Math.max(1,Math.ceil(missing/50));
+    if(current<=0){const emergencyCost=Math.min(20,state.profile.coins||0);if(emergencyCost>0)addCoins(-emergencyCost);setVehicleDurabilityV704(vehicle||{id},35,'emergency-repair');state.vehicles.broken[id]=false;if(player.car.id===id)player.car.broken=false;toast(emergencyCost?`Reparo de emergência feito por ${emergencyCost} moedas. Integridade em 35%: vá com calma até a oficina.`:'Reparo de emergência gratuito: integridade em 35%. Vá com calma até a oficina.','good',3200);saveState(true);return true;}
+    const mechanicJob=state.career?.activeJob?.id==='gather'&&String(state.career.activeJob.mechanicVehicleId||'')===String(id);if(!mechanicJob&&(state.profile.coins<coins||(state.inventory.stone||0)<stone||(state.inventory.wood||0)<wood)){toast(`Reparo exige ${coins} moedas, ${stone} pedra(s) e ${wood} madeira(s).`,'warn',3000);return false;}
     if(!mechanicJob){addCoins(-coins);state.inventory.stone-=stone;state.inventory.wood-=wood;}setVehicleDurabilityV704(vehicle||{id},100,mechanicJob?'mechanic-training-repair':'repair');state.vehicles.broken[id]=false;if(player.car.id===id)player.car.broken=false;if(mechanicJob){state.career.activeJob.mechanicDiagnosed=true;state.career.activeJob.mechanicRepairCompleted=true;toast('Reparo concluído: diagnóstico, serviço e teste final aprovados.','good',2200);setTimeout(()=>completeActiveJob(),180);}saveState(true);updateHUD();if(!mechanicJob)toast('Veículo reparado e liberado para dirigir.','good',2200);return true;
   }
   function workshopTowSafePoseV1678(){const parking=worldLayoutPoint('repairParking',{x:32,z:-18});return{x:parking.x+1.4,z:parking.z,heading:Math.PI/2};}
@@ -11678,7 +11728,7 @@ function build(T,key,H){
   const legacyEnterVehicleV704=enterVehicle;
   enterVehicle=function enterVehicleDamageV704(vehicle=world.vehicle){if(vehicleBrokenV704(vehicle)){openBrokenVehicleOptionsV704(vehicle);return false;}const ok=legacyEnterVehicleV704(vehicle);if(ok)player.car.broken=false;return ok;};
   const legacyRegisterVehicleImpactV704=registerVehicleImpact;
-  registerVehicleImpact=function registerVehicleImpactDamageV704(){const now=performance.now(),vehicle=typeof currentVehicleRef==='function'?currentVehicleRef():null,impact=Math.abs(Number(player.car.speed||Math.hypot(player.vx,player.vz)||0)),baseline=vehicleDurabilityV704(vehicle);if(now-VEHICLE_DAMAGE_V704.lastImpactAt<420){player.car.speed*=.08;player.vx*=.1;player.vz*=.1;return;}VEHICLE_DAMAGE_V704.lastImpactAt=now;legacyRegisterVehicleImpactV704();applyVehicleImpactDamageV704(vehicle,impact,baseline);};
+  registerVehicleImpact=function registerVehicleImpactDamageV704(){const now=performance.now(),vehicle=typeof currentVehicleRef==='function'?currentVehicleRef():null,impact=Math.abs(Number(player.car.speed||Math.hypot(player.vx,player.vz)||0)),baseline=vehicleDurabilityV704(vehicle);if(now-VEHICLE_DAMAGE_V704.lastImpactAt<1500){player.car.speed*=.08;player.vx*=.1;player.vz*=.1;return;}VEHICLE_DAMAGE_V704.lastImpactAt=now;legacyRegisterVehicleImpactV704();applyVehicleImpactDamageV704(vehicle,impact,baseline);};
   const legacyUpdateVehiclePhysicsV704=updateVehiclePhysics;
   updateVehiclePhysics=function updateVehiclePhysicsDamageV704(dt,ix,iz){const vehicle=currentVehicleRef?.();if(vehicleBrokenV704(vehicle)){player.car.broken=true;player.car.speed=0;player.vx=0;player.vz=0;updateMobilityControlLabels();return;}legacyUpdateVehiclePhysicsV704(dt,ix,iz);const factor=vehiclePerformanceV704(vehicle),kart=player.car.kind==='kart',boosting=kart&&performance.now()<Number(player.car.kartBoostUntil||0),limit=(kart?(boosting?29:25.5):23.5)*factor;if(boosting&&player.car.speed>0){player.car.speed=Math.min(limit,player.car.speed+12*dt);const fx=Math.sin(player.car.heading),fz=Math.cos(player.car.heading),boostSpeed=Math.max(Math.hypot(player.vx,player.vz),player.car.speed);player.vx=lerp(player.vx,fx*boostSpeed,Math.min(1,dt*9));player.vz=lerp(player.vz,fz*boostSpeed,Math.min(1,dt*9));}player.car.speed=clamp(player.car.speed,-Math.max(3,8.5*factor),limit);if(factor<1){player.vx*=.72+.28*factor;player.vz*=.72+.28*factor;}};
   const legacyUpdateVehicleFXV704=updateVehicleFX;
@@ -16705,7 +16755,7 @@ function precompile(T,renderer,scene,camera,timings){
   return{ready:true,missions:civilAuditCatalog(OTCivilMissionCore.definitions,OTCivilMissionCore.difficulties,id=>civilSubject(id),legacyRegionalLayout),target:p?{id:p.id,x:p.x,z:p.z,radius:p.radius||3.4,boarding:!!p.boarding,label:p.label||p.name||p.id}:null};
  }
  function civilMissionLocation(){const p=civilAvailableTarget();return p?{...p,id:'civil-objective',name:p.label||p.name,label:p.label||p.name,navX:p.x,navZ:p.z,icon:p.icon||'🤝',group:'Missão atual',description:civilCurrent()?.book.progress(civilCurrent().r.id,civilCurrent().uid)?.step?.title||''}:null;}
- function civilRoute(force=false){const c=civilCurrent(),p=civilMissionLocation(),key=c?.r.id+':'+c?.r.phase+':'+p?.label;if(!p||!state.civilWorld.routeEnabled)return;if(force||key!==civilMissions.routeKey){civilMissions.routeKey=key;civilMissions.syncingRoute=true;setWaypoint('civil-objective');civilMissions.syncingRoute=false;}}
+ function civilRoute(force=false){const c=civilCurrent(),p=civilMissionLocation(),key=c?.r.id+':'+c?.r.phase+':'+p?.label+':'+Math.round(p?.x||0)+','+Math.round(p?.z||0);if(!p||!state.civilWorld.routeEnabled)return;if(force||key!==civilMissions.routeKey){civilMissions.routeKey=key;civilMissions.syncingRoute=true;setWaypoint('civil-objective');civilMissions.syncingRoute=false;}}
  const civilClearWaypointBefore=clearWaypoint;clearWaypoint=function(...args){if(!civilMissions.syncingRoute&&state.civilWorld&&state.waypoint?.id==='civil-objective')state.civilWorld.routeEnabled=false;return civilClearWaypointBefore(...args);};
  const civilLocationsBefore=worldExploreLocations;worldExploreLocations=function(){const p=civilMissionLocation();return[...civilLocationsBefore(),...(p?[p]:[])];};
  function updateCivilHUD(){
@@ -17065,7 +17115,7 @@ function precompile(T,renderer,scene,camera,timings){
       let parent=light.parent;while(parent&&parent!==scene)parent=parent.parent;
       if(parent===scene){seen.add(light);population++;}
     }
-    const pointLightBuckets=[0];if(population){for(let count=16;count<=Math.max(16,Math.ceil(population/8)*8);count+=8)pointLightBuckets.push(count);}
+    const pointLightBuckets=[0];if(population){for(let count=8;count<=Math.max(8,Math.ceil(population/4)*4);count+=4)pointLightBuckets.push(count);}
     return{population,pointLightBuckets};
   }
   function precompileWorldLighting(options={}){
@@ -17092,7 +17142,7 @@ function precompile(T,renderer,scene,camera,timings){
     // An initial view with no contributing lamps still needs the normal lit
     // program when the camera turns. Prepare it only under the loading screen;
     // the zero-light view itself must never draw padding lamps.
-    if(!lights.length&&worldLightBudget.stats.total>0){for(let i=0;i<16;i++){const light=new THREE.PointLight(0x000000,0,1,1);scene.add(light);lights.push(light);temporary.push(light);}}
+    if(!lights.length&&worldLightBudget.stats.total>0){for(let i=0;i<8;i++){const light=new THREE.PointLight(0x000000,0,1,1);scene.add(light);lights.push(light);temporary.push(light);}}
     // The automatic quality profile can hide decorative lamps during play.
     // Three r128 keys every material program by its light count, even for a
     // basic material. Warm the unlit variant while the loading screen owns
@@ -17127,7 +17177,7 @@ function precompile(T,renderer,scene,camera,timings){
     return{total,active,hidden};
   }
   function countWorldPointLightsForView(view){return !scene||!view||!world.glows?.length?0:collectWorldPointLights(view).active;}
-  function lightingBucketFor(active){const count=Math.max(0,Math.floor(Number(active)||0));return count?Math.max(16,Math.ceil(count/8)*8):0;}
+  function lightingBucketFor(active){const count=Math.max(0,Math.floor(Number(active)||0));return count?Math.max(8,Math.ceil(count/4)*4):0;}
   function markLightingBucketPrepared(count){worldLightBudget.preparedBuckets.add(lightingBucketFor(count));}
   // A short hold avoids recompiling a new light-count shader on every
   // crossing of a camera frustum boundary. Never cap actual active lamps.
@@ -17470,6 +17520,7 @@ function precompile(T,renderer,scene,camera,timings){
    const returning=job.kind==='return',target=returning?phonePickupPoint(v,job.origin):phoneGroundDestination(v,true,job.target);
    if(target){job.target=target;job.route=new PhoneDriveRoute(phoneGroundRoute(v,{x:v.x,z:v.z,yaw:v.heading},target),v.heading);job.blockedFor=0;job.reroutes=(job.reroutes||0)+1;if(!returning&&state.waypoint?.id==='phone-delivery')phoneWaypoint(target,'Entrega até você');}
   }
+  if(job.blockedFor>30){toast('O motorista não conseguiu passagem e estacionou o veículo na posição atual. Você pode chamá-lo de novo pelo celular.','warn',3600);phoneFinishGround(true);}
  }
  function updateWorldPhone(simulationStep=Number(typeof perf!=='undefined'?perf.expansionStep||0:0)){
   const now=performance.now(),dt=Math.min(.1,Math.max(0,simulationStep>0?simulationStep:(now-(worldPhone.lastTick||now))/1000));worldPhone.lastTick=now;

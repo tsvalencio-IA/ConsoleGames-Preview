@@ -152,7 +152,7 @@
     tier:initialAutoTier, sessionTier:initialAutoTier, fps:60, frameAcc:0, frameCount:0, sampleMs:0, lastNow:performance.now(),
     lowSamples:0, highSamples:0, recommendationSamples:0, aiAcc:0, trafficAcc:0, cloudAcc:0, lodAcc:0, uiAcc:0, panelAcc:0, modeAuditAcc:0, renderAcc:0, renderedFrames:0, aiTicks:0, trafficTicks:0, mobile:matchMedia('(pointer:coarse)').matches,
     appliedTier:'',appliedDpr:0,recommendation:initialAutoTier,lastRecommendationSaved:0,lastRenderW:0,lastRenderH:0,resizeTimer:0,cullingEnabled:0,cullingBypassed:0,criticalVisible:0,criticalHidden:0,dynamicVisible:0,dynamicHidden:0,
-    renderScale:1,renderScaleMin:.55,renderScaleMax:1,governorPressure:0,governorRecoveries:0,governorProtections:0,governorReason:'boot',
+    renderScale:1,renderScaleMin:.4,renderScaleMax:1,governorPressure:0,governorRecoveries:0,governorProtections:0,governorReason:'boot',
     cameraAcc:0,loopAcc:0,rafHz:60,rafSampleAcc:0,rafFrames:0,simulationHz:0,simulationFrames:0,simulationSampleAcc:0
   };
   const distanceCullPosition=new THREE.Vector3(),distanceCullScale=new THREE.Vector3();
@@ -222,7 +222,7 @@
   function qualityTier(){const requested=requestedQuality();return requested==='high'?'high':requested==='low'?'low':perf.sessionTier;}
   function performanceGovernorState(){return{mode:requestedQuality(),tier:qualityTier(),renderScale:+Number(perf.renderScale||1).toFixed(3),pressure:Number(perf.governorPressure||0),protections:Number(perf.governorProtections||0),recoveries:Number(perf.governorRecoveries||0),reason:String(perf.governorReason||''),rafHz:+Number(perf.rafHz||0).toFixed(1),simulationHz:+Number(perf.simulationHz||0).toFixed(1)};}
   function performanceGovernorProtect(reason='runtime-pressure',strength=1){
-    if(requestedQuality()!=='auto')return performanceGovernorState();
+    if(requestedQuality()==='high')return performanceGovernorState();
     const step=clamp(Number(strength||1),.5,2)*.055,before=perf.renderScale;
     // Pixel work scales with area. Severe mobile pressure must reduce that
     // work promptly instead of spending many samples at an overloaded size.
@@ -243,7 +243,7 @@
     // Perfis manuais legados permanecem disponíveis exatamente como antes.
     if(requestedQuality()!=='auto'){
       if(tier==='high')return mobile?1.0:1.35;
-      if(tier==='low') return mobile?.62:.95;
+      if(tier==='low') return (mobile?.62:.72)*clamp(Number(perf.renderScale||1),perf.renderScaleMin,1);
       return mobile?.72:1.08;
     }
     // Automático R16.8.1 preserva o perfil visual equilibrado e regula somente a resolução interna.
@@ -258,7 +258,7 @@
     // No automático móvel a iluminação-base não muda: o governor reduz custo por resolução, não por "empobrecer" a cena.
     renderer.toneMappingExposure=requestedQuality()==='auto'&&perf.mobile?.94:tier==='high'?.98:tier==='balanced'?.94:.92;
     if(sunLight){if(!perf.appliedTier){const size=tier==='high'?(perf.mobile?1024:1536):tier==='balanced'?768:512;sunLight.shadow.mapSize.set(size,size);}sunLight.castShadow=tier==='high'&&!perf.mobile;}
-    applyVisualQualityBudget(tier);
+    applyVisualQualityBudget(tier);try{if(worldGroup)lockStableSceneVisibility();}catch{}
     perf.appliedTier=tier;document.body.dataset.renderTier=tier;document.body.dataset.renderGovernor=String(Math.round((perf.renderScale||1)*100));scheduleStableResize(80,true);
   }
   function samplePerformance(dt){
@@ -268,7 +268,7 @@
     if(perf.simulationSampleAcc>=1.5){perf.simulationHz=perf.simulationFrames/Math.max(.001,perf.simulationSampleAcc);perf.simulationSampleAcc=0;perf.simulationFrames=0;}
     if(perf.sampleMs<(perf.mobile?2:3))return;
     perf.fps=perf.frameCount/Math.max(.001,perf.frameAcc);perf.frameAcc=0;perf.frameCount=0;perf.sampleMs=0;
-    if(requestedQuality()!=='auto')return;
+    if(requestedQuality()==='high')return;
     const lowRecommendationFps=perf.mobile?26:28,lowProtectionFps=perf.mobile?24:26;
     const target=perf.mobile?30:60,protectFps=Math.max(lowProtectionFps,perf.mobile?26:48),severeFps=perf.mobile?20:24;
     const recommendation=perf.mobile?'balanced':perf.fps<lowRecommendationFps?'balanced':perf.fps>55?'high':'balanced';

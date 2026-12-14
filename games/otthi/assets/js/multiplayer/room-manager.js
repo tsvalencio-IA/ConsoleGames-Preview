@@ -1,6 +1,6 @@
 (() => {
   'use strict';
-  const KEY='otthi_selected_room_v1';
+  const KEY=String(window.OTTHI_CONFIG?.storagePrefix||'')+'otthi_selected_room_v1';
   const rooms=window.OTTHI_CONFIG?.rooms||[];
   let selected=(()=>{try{return localStorage.getItem(KEY)||window.OTTHI_CONFIG?.defaultRoom||'bairro-central'}catch{return'bairro-central'}})();
   let counts={};

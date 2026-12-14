@@ -13,10 +13,12 @@
   function guardianCommunicationAllowed(){return guardianMultiplayerAllowed()&&state.guardian?.communicationEnabled!==false;}
   function guardianChatAllowed(){return guardianCommunicationAllowed()&&state.guardian?.chatEnabled!==false;}
   function publicPlayerName(){
+    if(window.OTTHI_CONFIG?.showDisplayNames){const clean=typeof sanitizePlayerName==='function'?sanitizePlayerName(state.profile.name||''):String(state.profile.name||'').trim().slice(0,18);if(clean)return clean;}
     const source=window.OTTHOS_RTDB?.uid||state.profile.playerId||'0000',suffix=String(source).replace(/[^a-z0-9]/gi,'').slice(-4).toUpperCase().padStart(4,'0');
     return`Jogador ${suffix}`;
   }
   function remotePlayerName(value,uid=''){
+    if(window.OTTHI_CONFIG?.showDisplayNames){const clean=String(value||'').replace(/[<>&"']/g,'').trim().slice(0,18);if(clean&&!/^Jogador [A-Z0-9]{4}$/.test(clean))return clean;}
     const suffix=String(uid||'0000').replace(/[^a-z0-9]/gi,'').slice(-4).toUpperCase().padStart(4,'0');return`Jogador ${suffix}`;
   }
   function sanitizeRemoteSession(value={}){

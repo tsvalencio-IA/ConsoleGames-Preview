@@ -1,13 +1,13 @@
 {
   "version": 705,
-  "build": "705.28.53-camera-multiplayer",
+  "build": "705.28.53-teste-muse.1",
   "javascript": [
     {
       "file": "src/modules/00-runtime-foundation.js",
       "startLine": 4,
       "endLine": 49,
       "description": "Runtime, utilitários, versão, storage e chaves de migração",
-      "sha256Body": "a5a018b1ae54b6d1b5602c046648c21de3fbf0d59a20cb7e92a88d7fa2cb09b7"
+      "sha256Body": "fb1c788c64d031f7d68e3cb56379de207ff119c57603dec2b6fa8768e9e771e3"
     },
     {
       "file": "src/modules/00a-visual-foundation-avatar-v2.js",
@@ -33,7 +33,7 @@
       "startLine": 490,
       "endLine": 756,
       "description": "Estado, save local, IndexedDB, nuvem e conta",
-      "sha256Body": "71272888c2fdbf25ae37d72a67a538999512be1fa3c5e89a68236b1f112436b8"
+      "sha256Body": "afdb355e09317ceec79f44061ef475dfd77fa082e259e9d9dbf68cb3298eac4a"
     },
     {
       "file": "src/modules/03-ui-modal-install-pwa.js",
@@ -94,14 +94,14 @@
       "startLine": 1456,
       "endLine": 1604,
       "description": "Rotas, trânsito, grafo, GPS e minimapa",
-      "sha256Body": "83213da2b0da2dad0947e3c6659465e876a0055540bc9fede4730672dd5caf7b"
+      "sha256Body": "b2bd6fd48fbd47040cc98c5443e1a296c9f3190533f98bfee49fae98283ef66a"
     },
     {
       "file": "src/modules/08-map-parent-settings.js",
       "startLine": 1606,
       "endLine": 1806,
       "description": "Mapa, marcadores, waypoint, reset, ferramentas parentais e configurações",
-      "sha256Body": "0d43576b37f7adc63492d440b0c64cc0d89efe71dd638baa44255c194378942d"
+      "sha256Body": "6ab36be6466c1574362bec71d2205d8aa77a850c305903cf2dcbfe7756326928"
     },
     {
       "file": "src/modules/08a-world-atlas.js",
@@ -115,7 +115,7 @@
       "startLine": 1808,
       "endLine": 2074,
       "description": "Responsividade, AR, modos, qualidade, LOD e diagnóstico",
-      "sha256Body": "39d89aa5db38054f5d3d8d2d7ed2f860a6e768125a2e77df949b477321393eec"
+      "sha256Body": "667d395f4c27fbbe15b9c5171c14b1fcd8d4e123202036e6d846fec81bf870f6"
     },
     {
       "file": "src/modules/10-player-skills.js",
@@ -171,7 +171,7 @@
       "startLine": 3087,
       "endLine": 3308,
       "description": "Ônibus, rotas viárias, paradas, metrô e painel de transporte",
-      "sha256Body": "f4e7386a81397cd494ecd29d594d780537649414edfb0b6412ac8f4a4dfd3362"
+      "sha256Body": "677ef725254d2c6b53dbe6d343e4971b0706a4eeacb5cdc592884e40b61a5d36"
     },
     {
       "file": "src/modules/16-emergency-services.js",
@@ -227,7 +227,7 @@
       "startLine": 4245,
       "endLine": 4381,
       "description": "Poeira, som, efeitos, controles, direção, passageiros e ponte",
-      "sha256Body": "8a060dcace2649562aa1479c4dbbef01efbfb479bbb405e128d46d590d884b50"
+      "sha256Body": "25609aec3bc281a59ca05c58bfa72ddf432b6c6e35d31508f5f62aae746eb3f2"
     },
     {
       "file": "src/modules/24-construction-system.js",
@@ -255,7 +255,7 @@
       "startLine": 4637,
       "endLine": 4765,
       "description": "Entrada, corrida, pulo, física do jogador/veículo e animação",
-      "sha256Body": "d8b670da23b5046590d661a0c45cce35d219f12daf225f3489f58ba16f02372b"
+      "sha256Body": "48d5e98852b227970de2332b575bd713153ab9a0edf2a872a198bde929c3f6da"
     },
     {
       "file": "src/modules/27-npc-enemies-combat-camera-action.js",
@@ -269,14 +269,14 @@
       "startLine": 0,
       "endLine": 0,
       "description": "Multiplayer Core V2: movimento interpolado, autoridade, eventos e partidas autoritativas",
-      "sha256Body": "434fd9690b8c26a389036aeb30390a9caca52f8bf0108173d89b94d65f7ee877"
+      "sha256Body": "d5aa528eacafed8c3bc1e7c3fea0e6d8d9005e4da58b8fc1fce0e050a7e181c6"
     },
     {
       "file": "src/modules/28-multiplayer-social-online.js",
       "startLine": 4930,
       "endLine": 5122,
       "description": "Desafios online, social, chat, presença, fantasmas e sincronização",
-      "sha256Body": "49cda602b832f2ebe99780f73d8007d5d0353d03602c887a9f5cf0c79af38eee"
+      "sha256Body": "a08e27a4631515b88c78a308aa890c810b653257e9ad785e53cb80905a60815d"
     },
     {
       "file": "src/modules/28a-shared-world-multiplayer.js",
@@ -290,7 +290,7 @@
       "startLine": 5124,
       "endLine": 5238,
       "description": "Loop principal, controles, gamepad e início do jogo",
-      "sha256Body": "05ad0df7d484147df42cddf2b449daafa8790b3c8c8f8c3dc7a346f5103ad998"
+      "sha256Body": "4ca4536f50f6a20f3b879140719e63626638c99ae6ca5359d6567a6140abadd7"
     },
     {
       "file": "src/modules/30-pause-tests-public-api-bootstrap.js",
@@ -346,14 +346,14 @@
       "startLine": 5958,
       "endLine": 6056,
       "description": "Construção modular, oficina e veículos montáveis",
-      "sha256Body": "e9a53a70b3b82e09486e9348229c09a6285aefe97b75d3e5c6d078fff4ec2378"
+      "sha256Body": "3ea3aece89d52bdf7d97551a966dc0fa14d38a80dcd3af9afef1d968e90b1b3a"
     },
     {
       "file": "src/modules/36a-vehicle-damage-repair-v704.js",
       "startLine": 0,
       "endLine": 0,
       "description": "Dano, quebra, reboque e reparo real de veículos V704",
-      "sha256Body": "a7d2261e50df6356869133466a943fd506411cc38496a3b4868fbe60dac6619a"
+      "sha256Body": "2f4af0ef08047f3375ff1e117c504f44980d9acc99012ae8f1868f45df201f60"
     },
     {
       "file": "src/modules/37-hero-platform-gameplay.js",
@@ -588,7 +588,7 @@
     {
       "file": "src/modules/66-civil-missions.js",
       "description": "Missões individuais e cooperativas do mundo civil",
-      "sha256Body": "45f0e83794953760ea4a0d037d2407b4a646aff78832a6452404ee7a9411c7df",
+      "sha256Body": "b1c580c32ec5bbcc4acf2e8dd7f98bb312f6890914f4a461393a4e0e65c0a967",
       "startLine": 0,
       "endLine": 0
     },
@@ -623,7 +623,7 @@
       "description": "Luzes de alcance finito fora da imagem e cálculo físico de luz zero",
       "startLine": 0,
       "endLine": 0,
-      "sha256Body": "95b4779f4493b599c36f41ecea7f5de7314229862f09330f9a0cc9e920255866"
+      "sha256Body": "576212c7be79e6aa8225b0805f45f7cf2b6c65eb5cdb7626b128577b978e6950"
     },
     {
       "file": "src/modules/72-static-instance-culling.js",
@@ -633,7 +633,7 @@
     {
       "file": "src/modules/73-world-phone-dispatch.js",
       "description": "Celular do personagem e entrega física de veículos por NPC",
-      "sha256Body": "efd474175dd840c4bdec19ca85510e2684e858190220a91b9fc873eba1fb8115"
+      "sha256Body": "4357e1a5815de22e737e57aa88b77cfaa67168bd58167e6c98fe02b6114eea49"
     },
     {
       "file": "src/modules/74-workshop-npc-service.js",

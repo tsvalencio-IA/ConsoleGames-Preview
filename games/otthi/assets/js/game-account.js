@@ -1,7 +1,7 @@
 (() => {
   'use strict';
 
-  const SESSION_KEY = 'otthos_game_account_session_v1';
+  const SESSION_KEY = String(window.OTTHI_CONFIG?.storagePrefix || '') + 'otthos_game_account_session_v1';
   const encoder = new TextEncoder();
   const decoder = new TextDecoder();
 

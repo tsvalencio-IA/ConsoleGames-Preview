@@ -290,7 +290,7 @@
     const wheels=[];for(const p of [[-1.48,.47,-2.3],[1.48,.47,-2.3],[-1.48,.47,2.25],[1.48,.47,2.25]]){const wheel=premiumCylinder(.48,.28,0x111720,p[0],p[1],p[2],g,14);wheel.rotation.z=Math.PI/2;wheels.push(wheel);}
     const passengerColors=[0xffd84d,0xff72b6,0x54c7ff];for(let i=0;i<3;i++){const pg=new THREE.Group();pg.position.set(i%2?-.72:.72,1.2,-1.6+i*1.35);g.add(pg);premiumBox(.42,.52,.38,passengerColors[i],0,.25,0,pg);premiumBox(.36,.36,.36,0xffc997,0,.68,0,pg);}
     const runtimePoints=buildBusRoadPath(route),copies=Math.max(1,Number(route.copies||1)),preferredOffset=Math.floor(((copy/copies)+(routeOrder/Math.max(1,BUS_ROUTES.length)))*runtimePoints.length)%runtimePoints.length;let routeOffset=busSpawnIndex(runtimePoints,preferredOffset);const start=runtimePoints[routeOffset],now=performance.now(),bus={id:`bus-${route.id}-${copy+1}`,route,runtimePoints,group:g,pointIndex:(routeOffset+1)%runtimePoints.length,stopUntil:start.stopId?now+1200:0,lastStopId:start.stopId||'',lastStopName:start.stopName||'',wheels,speed:route.speed,currentSpeed:0,targetSpeed:0,seatOffset:new THREE.Vector3(-.72,.94,.55),interiorSeats:8,doorsOpen:!!start.stopId,state:start.stopId?BUS_STATES.DOORS_OPEN:BUS_STATES.SPAWNING,stateSince:now,stateHistory:[],lastProgressAt:now,lastProgressX:start.x,lastProgressZ:start.z,lastRecoveryAt:0,offerStopId:'',openAt:0,closeUntil:0,radius:3.05,incidentLocked:false};g.position.set(start.x,.02,start.z);const nextPoint=runtimePoints[(routeOffset+1)%runtimePoints.length]||start;g.rotation.y=Math.atan2(nextPoint.x-start.x,nextPoint.z-start.z);g.userData.roadPath=runtimePoints;g.userData.trafficCorridor=.95;g.userData.busId=bus.id;worldGroup.add(g);world.buses.push(bus);
-    registerInteractable({id:`board-${bus.id}`,type:'bus',icon:'🚌',label:`Embarcar • ${route.number} ${route.name}`,radius:4.6,priority:210,getPos:()=>({x:bus.group.position.x,z:bus.group.position.z}),action:()=>enterBus(bus)});
+    registerInteractable({id:`board-${bus.id}`,type:'bus',icon:'🚌',label:`Embarcar • ${route.number} ${route.name}`,radius:4.6,priority:210,available:()=>busAtStop(bus),getPos:()=>({x:bus.group.position.x,z:bus.group.position.z}),action:()=>enterBus(bus)});
     for(const point of runtimePoints)if(point.stopId)ensureBusStop(route,point);return bus;
   }
   function createTransitWorld(){
@@ -308,7 +308,7 @@
       if(BUS_ROUTES.some(r=>r.id===spec.id))continue;
       if(spec.stops.some(([node])=>!nodes.has(node))||!spec.stops.every(([node],i)=>graphShortest(nodes,adj,node,spec.stops[(i+1)%spec.stops.length][0]).length>0)){console.warn('Linha regional sem conexão viária:',spec.id);continue;}
       const points=spec.stops.map(([node,stopId,stopName])=>({...nodes.get(node),stopId,stopName}));
-      BUS_ROUTES.push({id:spec.id,name:spec.name,number:spec.number,color:spec.color,speed:9.0,copies:1,dwell:5200,laneOffset:1.5,points});
+      BUS_ROUTES.push({id:spec.id,name:spec.name,number:spec.number,color:spec.color,speed:9.0,copies:spec.id==='regional-litoral'?2:1,dwell:5200,laneOffset:1.5,points});
     }
     BUS_ROUTES.forEach((route,routeOrder)=>{for(let copy=0;copy<Math.max(1,Number(route.copies||2));copy++)createBusModel(route,copy,routeOrder);});
     validateBusCoverage();
@@ -417,7 +417,7 @@
           bus.group.position.set(target.x,.02,target.z);bus.group.rotation.y=heading;bus.currentSpeed=0;bus.pointIndex=(bus.pointIndex+1)%points.length;bus.lastProgressAt=now;bus.lastProgressX=target.x;bus.lastProgressZ=target.z;
           if(target.stopId){bus.lastStopId=target.stopId;bus.lastStopName=target.stopName||target.stopId;bus.doorsOpen=false;bus.openAt=now+260;bus.stopUntil=now+260+Number(bus.route.dwell||3600);setBusState(bus,BUS_STATES.OPENING_DOORS,'aligned-at-stop');}
           else setBusState(bus,BUS_STATES.MOVING,'waypoint-reached');
-        }else if(now-Number(bus.lastProgressAt||now)>8500&&now-Number(bus.lastRecoveryAt||0)>12000&&trafficFactor>.2){
+        }else if(now-Number(bus.lastProgressAt||now)>8500&&now-Number(bus.lastRecoveryAt||0)>12000){
           recoverBusRoute(bus,'stuck-route');setTimeout(()=>{if(bus.state===BUS_STATES.RECOVERING)setBusState(bus,BUS_STATES.REROUTING,'recovery-cooldown');},450);
         }
       }

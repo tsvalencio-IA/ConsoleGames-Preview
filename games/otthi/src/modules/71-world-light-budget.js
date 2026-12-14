@@ -18,7 +18,7 @@
       let parent=light.parent;while(parent&&parent!==scene)parent=parent.parent;
       if(parent===scene){seen.add(light);population++;}
     }
-    const pointLightBuckets=[0];if(population){for(let count=16;count<=Math.max(16,Math.ceil(population/8)*8);count+=8)pointLightBuckets.push(count);}
+    const pointLightBuckets=[0];if(population){for(let count=8;count<=Math.max(8,Math.ceil(population/4)*4);count+=4)pointLightBuckets.push(count);}
     return{population,pointLightBuckets};
   }
   function precompileWorldLighting(options={}){
@@ -45,7 +45,7 @@
     // An initial view with no contributing lamps still needs the normal lit
     // program when the camera turns. Prepare it only under the loading screen;
     // the zero-light view itself must never draw padding lamps.
-    if(!lights.length&&worldLightBudget.stats.total>0){for(let i=0;i<16;i++){const light=new THREE.PointLight(0x000000,0,1,1);scene.add(light);lights.push(light);temporary.push(light);}}
+    if(!lights.length&&worldLightBudget.stats.total>0){for(let i=0;i<8;i++){const light=new THREE.PointLight(0x000000,0,1,1);scene.add(light);lights.push(light);temporary.push(light);}}
     // The automatic quality profile can hide decorative lamps during play.
     // Three r128 keys every material program by its light count, even for a
     // basic material. Warm the unlit variant while the loading screen owns
@@ -80,7 +80,7 @@
     return{total,active,hidden};
   }
   function countWorldPointLightsForView(view){return !scene||!view||!world.glows?.length?0:collectWorldPointLights(view).active;}
-  function lightingBucketFor(active){const count=Math.max(0,Math.floor(Number(active)||0));return count?Math.max(16,Math.ceil(count/8)*8):0;}
+  function lightingBucketFor(active){const count=Math.max(0,Math.floor(Number(active)||0));return count?Math.max(8,Math.ceil(count/4)*4):0;}
   function markLightingBucketPrepared(count){worldLightBudget.preparedBuckets.add(lightingBucketFor(count));}
   // A short hold avoids recompiling a new light-count shader on every
   // crossing of a camera frustum boundary. Never cap actual active lamps.

@@ -107,7 +107,7 @@
   function latestLocalProgress(databaseSave,localRaw){
     try{
       const local=JSON.parse(localRaw),localTime=Number(local?.lastSaved||0),databaseTime=Number(databaseSave?.lastSaved||0);
-      if(local?.profile&&Number.isFinite(localTime)&&localTime>databaseTime)return local;
+      if(local?.profile&&(Number(local.saveRev||0)>Number(databaseSave?.saveRev||0)||(Number(local.saveRev||0)===Number(databaseSave?.saveRev||0)&&Number.isFinite(localTime)&&localTime>databaseTime)))return local;
     }catch{}
     return databaseSave;
   }
@@ -117,7 +117,7 @@
       if (saved && saved.profile) {
         // An immediate reload can leave the newer synchronous copy ahead of IndexedDB.
         const latest=latestLocalProgress(saved,safeLocalGet(STORAGE_KEY));
-        state = normalizeState(latest);
+        const beforeBootstrap=state;state = normalizeState(latest);mergeMonotonicProgress(state,beforeBootstrap);mergeMonotonicProgress(state,saved);
         if(accountSession)state.account={...(state.account||{}),linked:true,accountId:accountSession.accountId,username:accountSession.username||state.account?.username||''};
         safeLocalSet(STORAGE_KEY, JSON.stringify(state));
         if(latest!==saved)window.OTTHOS_DB.save(state).catch(console.warn);
@@ -132,9 +132,23 @@
   }
   let saveTimer = 0;
   let lastSavePromise = Promise.resolve(true);
+  function mergeMonotonicProgress(target,source){
+    if(!target||!source)return target;
+    target.profile=target.profile||{};const sp=source.profile||{};
+    for(const k of ['coins','xp','level','reputation'])target.profile[k]=Math.max(Number(target.profile[k]||0),Number(sp[k]||0));
+    if(!sanitizePlayerName(target.profile.name)&&sanitizePlayerName(sp.name)){target.profile.name=sp.name;target.profile.nameConfirmed=true;}
+    target.medals=[...new Set([...(target.medals||[]),...(source.medals||[])])];
+    target.completedChapters=[...new Set([...(target.completedChapters||[]),...(source.completedChapters||[])])];
+    target.learning=target.learning||{lessons:{}};target.learning.lessons=target.learning.lessons||{};
+    const srcLessons=source.learning?.lessons||source.achievements?.learning?.lessons||{};
+    for(const[k,v]of Object.entries(srcLessons)){const cur=target.learning.lessons[k]||{};target.learning.lessons[k]={...cur,...v,completed:!!(cur.completed||v?.completed),masteredSeries:Math.max(Number(cur.masteredSeries||0),Number(v?.masteredSeries||0)),stars:Math.max(Number(cur.stars||0),Number(v?.stars||0)),best:Math.max(Number(cur.best||0),Number(v?.best||0)),attempts:Math.max(Number(cur.attempts||0),Number(v?.attempts||0))};}
+    target.saveRev=Math.max(Number(target.saveRev||0),Number(source.saveRev||0));
+    return target;
+  }
   function commitState() {
     if(window.__OTTHI_DEV_NO_SAVE__===true)return Promise.resolve(true);
     state.version = APP_VERSION;
+    state.saveRev=Number(state.saveRev||0)+1;
     state.lastSaved = Date.now();
     state.buildTombstones=normalizeBuildTombstones(state.buildTombstones);
     state.builds=applyBuildTombstones(state.builds,state.buildTombstones);
@@ -159,9 +173,15 @@
     return lastSavePromise;
   }
 
+  window.addEventListener('pagehide',()=>{try{commitState();}catch{}});
+  document.addEventListener('visibilitychange',()=>{if(document.hidden)try{commitState();}catch{}});
+  window.addEventListener('storage',event=>{
+    if(event.key!==STORAGE_KEY||!event.newValue)return;
+    try{const other=JSON.parse(event.newValue);if(Number(other.saveRev||0)>Number(state.saveRev||0)){mergeMonotonicProgress(state,other);updateHUD?.();updateLobbyStats?.();}}catch{}
+  });
   function cloudProgressPayload(){
     return {
-      version: APP_VERSION,lastSaved:Number(state.lastSaved||Date.now()),
+      version: APP_VERSION,lastSaved:Number(state.lastSaved||Date.now()),saveRev:Number(state.saveRev||0),
       profile:{name:state.profile.name||'Jogador',coins:state.profile.coins||0,xp:state.profile.xp||0,level:state.profile.level||1,reputation:state.profile.reputation||0},
       civilWorld:state.civilWorld?{version:1,mode:'solo',activeId:state.civilWorld.mode==='solo'?state.civilWorld.activeId:'',difficulty:state.civilWorld.difficulty,solo:state.civilWorld.solo,rewardReceipts:state.civilWorld.rewardReceipts,completedTypes:state.civilWorld.completedTypes,migratedAt:state.civilWorld.migratedAt}:null,
       inventory:{...state.inventory},gm:{appliedGrantIds:[...new Set((state.gm?.appliedGrantIds||[]).map(String).filter(Boolean))].slice(-500),lastGrantAt:Math.max(0,Number(state.gm?.lastGrantAt||0))},medals:[...(state.medals||[])],flags:{...state.flags},houses:{...state.houses},races:{...state.races},
@@ -170,6 +190,7 @@
     };
   }
   function syncCloudProgress(force=false){
+    if(window.OTTHI_CONFIG?.testMode)return false;
     if(window.__OTTHI_DEV_NO_SAVE__===true)return false;
     if(!hasValidPlayerName())return false;
     return window.OTTHOS_RTDB?.syncProgress?.(cloudProgressPayload(),force)||false;
@@ -177,7 +198,10 @@
   function mergeCloudProgress(remote){
     if(!remote||typeof remote!=='object')return false;
     const remoteSaved=Number(remote.lastSaved||0),localSaved=Number(state.lastSaved||0);
-    if(remoteSaved<=localSaved+2500){syncCloudProgress(true);return false;}
+    if(window.OTTHI_CONFIG?.testMode)return false;
+    if(Number(remote.saveRev||0)<Number(state.saveRev||0)){syncCloudProgress(true);return false;}
+    if(Number(remote.saveRev||0)===Number(state.saveRev||0)&&remoteSaved<=localSaved+2500){syncCloudProgress(true);return false;}
+    const localProfileBefore={...state.profile};
     const mergedBuildTombstones=mergeBuildTombstones(state.buildTombstones,remote.buildTombstones);
     const mergedBuilds=mergeBuildCollections(state.builds,remote.builds,mergedBuildTombstones);
     const mergedExtensions=mergeEntityCollections(state.houseExtensions,remote.houseExtensions);
@@ -192,7 +216,7 @@
       stats:{...state.stats,...(remote.achievements?.stats||{})},daily:{...state.daily,...(remote.achievements?.daily||{})},learning:{...state.learning,...(remote.achievements?.learning||{}),subjectXP:{...state.learning.subjectXP,...(remote.achievements?.learning?.subjectXP||{})},lessons:{...state.learning.lessons,...(remote.achievements?.learning?.lessons||{})}},
       position:{...state.position,...(remote.position||{})},lastSaved:remoteSaved,version: APP_VERSION
     };
-    state=normalizeState(merged);state.profile.nameConfirmed=true;state.multiplayer.room=normalizeRoomId(state.multiplayer.room);
+    state=normalizeState(merged);mergeMonotonicProgress(state,{profile:localProfileBefore,medals:remote.medals,learning:remote.achievements?.learning,saveRev:remote.saveRev});mergeMonotonicProgress(state,{profile:remote.profile,medals:remote.medals,learning:remote.achievements?.learning,saveRev:remote.saveRev});state.profile.nameConfirmed=true;state.multiplayer.room=normalizeRoomId(state.multiplayer.room);
     safeLocalSet(STORAGE_KEY,JSON.stringify(state));window.OTTHOS_DB?.save?.(state).catch(()=>{});if(worldGroup&&world?.builds)reconcileWorldBuilds();updatePlayerNameUI();updateHUD();updateLobbyStats();toast('Progresso recuperado do Firebase sem apagar construções locais.','good',2300);return true;
   }
 
@@ -219,7 +243,9 @@
   function syncGameAccount(force=false){
     if(window.__OTTHI_DEV_NO_SAVE__===true){clearTimeout(accountSaveTimer);return false;}
     clearTimeout(accountSaveTimer);
-    if(!accountLinked()||accountSyncing)return false;
+    if(window.OTTHI_CONFIG?.testMode)return false;
+    if(!accountLinked())return false;
+    if(accountSyncing){accountSaveTimer=setTimeout(()=>syncGameAccount(force),600);return true;}
     const run=async()=>{
       if(!accountLinked()||accountSyncing)return false;
       const connection=await ensureAccountConnection();if(!connection.ok)return false;
@@ -265,7 +291,7 @@
       if(!result.exists)throw new Error('A conta existe, mas ainda não possui uma cópia de progresso. Entre no aparelho onde ela foi criada e toque em “Sincronizar agora”.');
       const recovered=await window.OTTHOS_ACCOUNT.decryptState(result.record,credentials);
       accountSession=window.OTTHOS_ACCOUNT.rememberSession(credentials,remember);
-      state=normalizeState(recovered);state.account={...(state.account||{}),linked:true,accountId:credentials.accountId,username:credentials.username,lastCloudSync:Date.now()};
+      const previousLocal=state;state=normalizeState(recovered);mergeMonotonicProgress(state,previousLocal);state.account={...(state.account||{}),linked:true,accountId:credentials.accountId,username:credentials.username,lastCloudSync:Date.now()};
       state.profile.nameConfirmed=!!sanitizePlayerName(state.profile.name);
       safeLocalSet(STORAGE_KEY,JSON.stringify(state));await window.OTTHOS_DB?.save?.(state);window.OTTHOS_RTDB?.setDisplayName?.(publicPlayerName());
       updatePlayerNameUI();updateHUD();updateLobbyStats();return true;

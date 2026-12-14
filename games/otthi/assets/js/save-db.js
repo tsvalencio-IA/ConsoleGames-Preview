@@ -1,7 +1,7 @@
 (() => {
   'use strict';
 
-  const DB_NAME = 'otthos-life-world';
+  const DB_NAME = String(window.OTTHI_CONFIG?.storagePrefix || '') + 'otthos-life-world';
   const DB_VERSION = 2;
   const STORE = 'profiles';
   const MAIN = 'main';
@@ -46,19 +46,24 @@
   }
 
   async function load() {
+    let best = null;
     for (const slot of [MAIN, BACKUP_1, BACKUP_2]) {
       try {
         const record = await readSlot(slot);
-        if (record?.data?.profile) return cleanData(record.data);
+        if (!record?.data?.profile) continue;
+        const rev = Number(record.data.saveRev || 0), savedAt = Number(record.savedAt || record.data.lastSaved || 0);
+        if (!best || rev > best.rev || (rev === best.rev && savedAt > best.savedAt)) best = { data: record.data, rev, savedAt };
       } catch (error) {
         console.warn(`Falha lendo ${slot}`, error);
       }
     }
-    return null;
+    return best ? cleanData(best.data) : null;
   }
 
   async function save(data) {
     const payload = cleanData(data);
+    const existingMain = await readSlot(MAIN).catch(() => null);
+    if (existingMain?.data && Number(existingMain.data.saveRev || 0) > Number(payload.saveRev || 0)) return true;
     const previousMain = await readSlot(MAIN).catch(() => null);
     const previousBackup = await readSlot(BACKUP_1).catch(() => null);
     const db = await openDB();

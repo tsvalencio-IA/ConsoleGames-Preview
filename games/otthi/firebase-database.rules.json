@@ -239,7 +239,7 @@
       "rooms": {
         "$roomId": {
           ".read": false,
-          ".validate": "$roomId === 'bairro-central' || $roomId === 'bairro-floresta' || $roomId === 'bairro-lago' || $roomId === 'bairro-montanha' || $roomId === 'bairro-escola'",
+          ".validate": "$roomId === 'bairro-central' || $roomId === 'bairro-floresta' || $roomId === 'bairro-lago' || $roomId === 'bairro-montanha' || $roomId === 'bairro-escola' || $roomId === 'teste-muse'",
           "presence": {
             ".read": "auth != null",
             "$uid": {

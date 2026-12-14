@@ -152,7 +152,7 @@
     if(player.boating)exitBoat(true);
     if(player.transit.mode||!canEnterMobility(PLAYER_MODES.VEHICLE_PASSENGER))return false;
     player.preVehicleAbilities={scaleMode:player.scaleMode,crouched:player.crouched};clearMovementInputs();player.vehicle=true;player.car.id=vehicleId||target.vehicleId||'online-vehicle';player.car.kind=String(target.vehicleKind||target.vehicleBodyType||'car');player.car.label=String(target.vehicleAppearance?.label||target.vehicleLabel||'Veículo');player.car.passengerOf=hostUid;player.car.passengerUid='';player.car.passengerUids=[];player.car.passengerBotId='';player.car.hostMissingAt=0;player.car._passengerHostSync=null;player.car.speed=0;player.scaleMode='normal';player.crouched=false;
-    if(playerModel)playerModel.visible=false;if(avatarLayer)avatarLayer.visible=false;vehicleVisual.visible=false;els.vehicleBadge.hidden=false;updateVehicleControlsUI();updateRunUI();updateAbilityUI();auditPlayerMode('board-remote-vehicle');toast(`Você entrou como passageiro. O motorista controla ${String(target.vehicleBodyType||'')==='moto'?'a moto':'o veículo'}.`,'good',2500);saveState(true);return true;
+    if(playerModel)playerModel.visible=true;if(avatarLayer)avatarLayer.visible=true;vehicleVisual.visible=false;els.vehicleBadge.hidden=false;updateVehicleControlsUI();updateRunUI();updateAbilityUI();auditPlayerMode('board-remote-vehicle');toast(`Você entrou como passageiro. O motorista controla ${String(target.vehicleBodyType||'')==='moto'?'a moto':'o veículo'}.`,'good',2500);saveState(true);return true;
   }
   function exitVehicle(silent=false){
     if(!player.vehicle)return false;
