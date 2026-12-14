@@ -1,13 +1,13 @@
 {
   "version": 705,
-  "build": "705.28.53-teste-muse.1",
+  "build": "705.28.53-teste-muse.2",
   "javascript": [
     {
       "file": "src/modules/00-runtime-foundation.js",
       "startLine": 4,
       "endLine": 49,
       "description": "Runtime, utilitários, versão, storage e chaves de migração",
-      "sha256Body": "fb1c788c64d031f7d68e3cb56379de207ff119c57603dec2b6fa8768e9e771e3"
+      "sha256Body": "c02a632c70b40cec07708dfad41654b7ca60c1879252f92aaa0e19532e067dee"
     },
     {
       "file": "src/modules/00a-visual-foundation-avatar-v2.js",

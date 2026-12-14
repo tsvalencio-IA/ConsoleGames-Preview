@@ -11,11 +11,16 @@
   })();
   window.OTTHI_CONFIG = {
     version: 705,
-    build: '705.28.53-teste-muse.1',
+    build: '705.28.53-teste-muse.2',
     repository: repo,
     baseUrl,
     firebaseRoot: 'otthosWorld',
     testMode: true,
+    // The deployed RTDB rules only whitelist the five production rooms;
+    // the test build keeps its logical room but transports through a
+    // permitted physical room, isolated by sessionTag filtering.
+    physicalRoom: 'bairro-montanha',
+    sessionTag: 'teste-muse.2',
     storagePrefix: 'otthi-teste-muse:',
     showDisplayNames: true,
     defaultRoom: savedRoom || 'teste-muse',

@@ -1,10 +1,10 @@
-const REVISION = '3d650b6fea77d244';
+const REVISION = '529353427892658c';
 const CACHE = `otthi-v70677-${REVISION}`;
 const CACHE_PREFIXES = ['otthi-','otthi-game-web-','otthos-life-world-main-'];
 const CACHE_SCOPE = new URL(self.registration.scope);
 const CACHE_MOUNT = '@'+encodeURIComponent(CACHE_SCOPE.pathname);
 const ACTIVE_CACHE = CACHE+CACHE_MOUNT;
-const BUILD = '705.28.53-teste-muse.1';
+const BUILD = '705.28.53-teste-muse.2';
 const VERSION = '705';
 const RELEASE_MANIFEST = './release-manifest.json?v=70677';
 

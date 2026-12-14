@@ -2,7 +2,7 @@
 """Mount the fix/otthi-multiplayer-teste-muse candidate as /teste-muse/.
 
 Usage: append-otthi-teste-muse.py <candidate-checkout> <stable-pages-dir>
-The candidate build must be 705.28.53-teste-muse.1 (test room + storage
+The candidate build must be 705.28.53-teste-muse.2 (test room + storage
 namespace isolated in code). Stable package and game sources on main are
 untouched; only the candidate checkout's packaging parameters change.
 """
@@ -32,7 +32,7 @@ env = dict(os.environ, OT_PAGES_FIREBASE='enabled')
 subprocess.run([sys.executable, str(root / 'tools/build-github-pages-preview.py')], cwd=root, env=env, check=True)
 prepared = root / '_pages_preview'
 metadata = json.loads((prepared / 'preview-release.json').read_text())
-assert metadata['build'] == '705.28.53-teste-muse.1', metadata
+assert metadata['build'] == '705.28.53-teste-muse.2', metadata
 assert metadata['storagePrefix'] == prefix and metadata['firebase'] == 'enabled'
 world = prepared / 'games/otthi'
 release = json.loads((world / 'release-manifest.json').read_text())
