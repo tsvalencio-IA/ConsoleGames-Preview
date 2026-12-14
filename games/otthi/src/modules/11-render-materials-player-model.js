@@ -347,7 +347,7 @@
     const markShadows=layer=>layer?.traverse(o=>{if(o.isMesh){o.castShadow=true;o.receiveShadow=true;}});markShadows(avatarLayer);for(const attachment of playerModel.userData.avatarAttachments||[])markShadows(attachment);
   }
 
-  function registerCollider(x,z,w,d,options={}) { world.colliders.push({x,z,w,d,...options}); }
+  function registerCollider(x,z,w,d,options={}) { const collider={x,z,w,d,...options}; world.colliders.push(collider); return collider; }
   function registerPlatform(x,z,w,d,top,options={}) { world.platforms.push({x,z,w,d,top,...options}); }
   function registerInteractable(data) { world.interactables.push({...data}); return data; }
   function worldPos(entry) {

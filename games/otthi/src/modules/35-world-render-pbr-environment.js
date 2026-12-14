@@ -61,8 +61,8 @@
   }
   function createWorldLandmarks(){
     if(world.worldProfessional?.landmarks)return false;const items=[];
-    for(const [x,z,s]of[[-98,-18,.75],[-85,-28,.5],[-75,-62,.62],[-52,68,.58],[36,66,.5],[92,10,.68]])items.push(createWorldMushroomCluster(x,z,s));
-    const signGroup=new THREE.Group();signGroup.position.set(12,0,-5.8);signGroup.userData.otthiWorldDetail=true;worldGroup.add(signGroup);premiumBox(4.8,.24,.28,materials.wood,0,2.6,0,signGroup,0x142033);premiumBox(.24,2.6,.24,materials.wood,-1.9,1.3,0,signGroup,0x142033);premiumBox(.24,2.6,.24,materials.wood,1.9,1.3,0,signGroup,0x142033);const sign=new THREE.Mesh(new THREE.PlaneGeometry(4.35,1.15),new THREE.MeshStandardMaterial({map:signTexture('OTTHI WORLD','#103652','#ffffff'),roughness:.5,side:THREE.DoubleSide}));sign.position.set(0,2.65,.16);signGroup.add(sign);items.push(signGroup);
+    for(const [x,z,s]of[[-98,-18,.75],[-85,-28,.5],[-75,-62,.62],[-47,68,.58],[36,66,.5],[92,14,.68]])items.push(createWorldMushroomCluster(x,z,s));
+    const signGroup=new THREE.Group();signGroup.position.set(12,0,-14.5);signGroup.userData.otthiWorldDetail=true;worldGroup.add(signGroup);premiumBox(4.8,.24,.28,materials.wood,0,2.6,0,signGroup,0x142033);premiumBox(.24,2.6,.24,materials.wood,-1.9,1.3,0,signGroup,0x142033);premiumBox(.24,2.6,.24,materials.wood,1.9,1.3,0,signGroup,0x142033);const sign=new THREE.Mesh(new THREE.PlaneGeometry(4.35,1.15),new THREE.MeshStandardMaterial({map:signTexture('OTTHI WORLD','#103652','#ffffff'),roughness:.5,side:THREE.DoubleSide}));sign.position.set(0,2.65,.16);signGroup.add(sign);items.push(signGroup);
     world.worldProfessional={...(world.worldProfessional||{}),landmarks:items};return true;
   }
   function createOtthiWorldProfessionalLayer(){

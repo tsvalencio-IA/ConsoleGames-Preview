@@ -82,7 +82,7 @@
     if(typeof createPlayerGarageWorld==='function')createPlayerGarageWorld();
     const mine=P('mine'),well=P('well'),foundry=P('foundry');createGoldMine(mine.x,mine.z);createVillageWell(well.x,well.z);createGoldFoundry(foundry.x,foundry.z);
 
-    createFenceLine(-36,26,-15,26,9);createFenceLine(15,26,36,26,9);for(const p of [[-9,9],[9,9],[-33,8],[33,8],[-10,-7],[10,-7]])createLamp(p[0],p[1]);
+    createFenceLine(-36,26,-15,26,9);createFenceLine(15,26,36,26,9);for(const p of [[-11.5,11.5],[11.5,11.5],[-33,11.5],[33,11.5],[-11.5,-11.5],[11.5,-11.5]])createLamp(p[0],p[1]);
 
     // NPCs and their routes stay on pavements/roads from the master graph.
     const nino=createNPC('nino','Nino',4,3,0xffd84d,4),luna=createNPC('luna','Luna',-22,8,0xff72b6,4),teo=createNPC('teo','Teo',22,7,0x54c7ff,4),bia=createNPC('bia','Bia',-10,-10,0x8ee15c,3),maya=createNPC('maya','Maya',68,42,0xa66bff,3),clara=createNPC('clara','Clara',-66,-10,0xf0b62d,2),rafa=createNPC('rafa','Rafa',66,-10,0x2f7fd8,2),davi=createNPC('davi','Davi',66,-60,0xe54843,2),leo=createNPC('leo','Leo',34,58,0x38a66a,2);

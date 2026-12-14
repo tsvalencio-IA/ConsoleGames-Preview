@@ -8,7 +8,7 @@
   function regionalRouteVisible(){
     return false;
   }
-  const OTTHI_GAME_WEB_BUILD = '705.28.53-teste-muse.2';
+  const OTTHI_GAME_WEB_BUILD = '705.28.53-teste-muse.3';
   window.OTTHI_GAME_VERSION = 705;
   window.OTTHI_GAME_BUILD = OTTHI_GAME_WEB_BUILD;
   const OTTHI_INDEX_BUILD = document.documentElement?.dataset?.otthiBuild || '';
@@ -2910,7 +2910,7 @@
     path('santos-port','Avenida do Porto de Santos',[[-220,475],[-170,475],[-115,475],[-65,475],[-65,497]],10);
     // Actual intersections, rather than disconnected visual street segments.
     const aX=[240,254,304,354,360],aZ=[42,68];
-    for(const z of aZ)path('aurora-row-'+z,'Bairro Jardim Aurora',aX.map(x=>[x,z]),7);
+    for(const z of aZ)path('aurora-row-'+z,'Bairro Jardim Aurora',[254,304,354].map(x=>[x,z]),7);
     for(const x of[254,304,354]){const ids=path('aurora-col-'+x,'Bairro Jardim Aurora',[[x,10],[x,42],[x,68]],7);edges.push([ids[0],'A_S']);}
     const cX=[-290,-240,-190];
     for(const z of[195,221])path('coast-row-'+z,'Bairro Jardim da Costa',cX.map(x=>[x,z]),7);
@@ -3121,7 +3121,7 @@
       familyHome:{x:-38,z:-24},
       spawn:{x:-18,z:39},home:{x:-18,z:34},homeGarage:{x:-31,z:46},fleetCollection:{x:-266,z:-55},blue:{x:-30,z:17},pink:{x:24,z:17},shop:{x:-22,z:-18},workshop:{x:22,z:-18},
       school:{x:-68,z:-18},schoolEast:{x:82,z:24},police:{x:78,z:-18},policeWest:{x:-68,z:22},fireStation:{x:96,z:-18},
-      well:{x:38,z:10},foundry:{x:43,z:-35},mine:{x:-92,z:-92},cabin:{x:-88,z:-42},
+      well:{x:38,z:14},foundry:{x:43,z:-35},mine:{x:-92,z:-92},cabin:{x:-88,z:-42},
       camp:{x:-78,z:-62},hunt:{x:-101,z:-78},lake:{x:-88,z:54},lakeNorth:{x:-104,z:69},pier:{x:-67,z:54},metroLake:{x:-45,z:56},
       farm:{x:101,z:22},farmEntrance:{x:91,z:34},garage:{x:84,z:30},jobBoard:{x:86,z:34},
       sports:{x:42,z:88},sportsEntrance:{x:42,z:66},footballEntrance:{x:50,z:69},volley:{x:82,z:95},volleyEntrance:{x:82,z:84},footvolley:{x:100,z:95},footvolleyEntrance:{x:100,z:84},
@@ -3129,8 +3129,8 @@
       castle:{x:100,z:55},castleEntrance:{x:100,z:40},mountain:{x:-88,z:97},mountainEntrance:{x:-62,z:84},
       lava:{x:35,z:-104},giantGate:{x:18,z:-54},miniTunnel:{x:88,z:-91},crouchTunnel:{x:108,z:-91},
       learningMath:{x:22,z:-32},learningPortuguese:{x:22,z:-40},learningEnglish:{x:22,z:-48},learningEntrance:{x:14,z:-40},
-      playground:{x:-28,z:-40},fountain:{x:-14,z:-8},portal:{x:82,z:53},
-      construction:{x:-33,z:96},constructionEntrance:{x:-33,z:78},
+      playground:{x:-28,z:-40},fountain:{x:-15,z:15},portal:{x:82,z:53},
+      construction:{x:-33,z:96.75},constructionEntrance:{x:-33,z:78},
       platformCircuit:{x:94,z:-52},platformEntrance:{x:76,z:-35},
       repairParking:{x:32,z:-18},
       ottoviasEntry:{x:0,z:-108},ottoviasOperations:{x:50,z:-120},ottoviasOperationsAccess:{x:50,z:-109.2},ottoviasMichelle:{x:50,z:-112},
@@ -3156,7 +3156,7 @@
       mine:{id:'mine',name:'Mina',x:-92,z:-92,w:28,d:24},
       castle:{id:'castle',name:'Castelo e aventura',x:100,z:55,w:32,d:28},
       mountain:{id:'mountain',name:'Montanhas e trilhas',x:-88,z:97,w:50,d:36},
-      construction:{id:'construction',name:'Construção dos jogadores',x:-33,z:96,w:36,d:32},
+      construction:{id:'construction',name:'Construção dos jogadores',x:-33,z:96.75,w:36,d:30.5},
       education:{id:'education',name:'Academia Kids',x:22,z:-40,w:18,d:24},
       platform:{id:'platform',name:'Circuito das plataformas',x:94,z:-52,w:38,d:42},
       ottoviasDesert:{id:'ottoviasDesert',name:'OTTOVIAS — trecho Deserto',x:112,z:-135,w:108,d:62},
@@ -3260,7 +3260,7 @@
       {id:'giant-gate',kind:'challenge',point:'giantGate',w:10,d:2,margin:1.0},
       {id:'mini-tunnel',kind:'challenge',point:'miniTunnel',w:8,d:6,margin:1.0},
       {id:'crouch-tunnel',kind:'challenge',point:'crouchTunnel',w:8,d:5,margin:1.0},
-      {id:'construction-zone',kind:'construction',point:'construction',w:36,d:32,margin:0,allowRoadOverlap:false},
+      {id:'construction-zone',kind:'construction',point:'construction',w:36,d:30.5,margin:0,allowRoadOverlap:false},
       {id:'ottovias-operations',kind:'transport',point:'ottoviasOperations',w:15,d:9,margin:1.0},
       {id:'metro-lake',kind:'transport',point:'metroLake',w:4.6,d:4.6,margin:.4,allowedRoads:['via-floresta-norte']},
       {id:'ottovias-footbridge',kind:'transport',x:0,z:46,w:28,d:10,margin:.2,allowedRoads:['avenida-central-ns'],allowedHighways:['ottovias-urban']}
@@ -4971,7 +4971,7 @@
     const markShadows=layer=>layer?.traverse(o=>{if(o.isMesh){o.castShadow=true;o.receiveShadow=true;}});markShadows(avatarLayer);for(const attachment of playerModel.userData.avatarAttachments||[])markShadows(attachment);
   }
 
-  function registerCollider(x,z,w,d,options={}) { world.colliders.push({x,z,w,d,...options}); }
+  function registerCollider(x,z,w,d,options={}) { const collider={x,z,w,d,...options}; world.colliders.push(collider); return collider; }
   function registerPlatform(x,z,w,d,top,options={}) { world.platforms.push({x,z,w,d,top,...options}); }
   function registerInteractable(data) { world.interactables.push({...data}); return data; }
   function worldPos(entry) {
@@ -7691,7 +7691,7 @@
     if(typeof createPlayerGarageWorld==='function')createPlayerGarageWorld();
     const mine=P('mine'),well=P('well'),foundry=P('foundry');createGoldMine(mine.x,mine.z);createVillageWell(well.x,well.z);createGoldFoundry(foundry.x,foundry.z);
 
-    createFenceLine(-36,26,-15,26,9);createFenceLine(15,26,36,26,9);for(const p of [[-9,9],[9,9],[-33,8],[33,8],[-10,-7],[10,-7]])createLamp(p[0],p[1]);
+    createFenceLine(-36,26,-15,26,9);createFenceLine(15,26,36,26,9);for(const p of [[-11.5,11.5],[11.5,11.5],[-33,11.5],[33,11.5],[-11.5,-11.5],[11.5,-11.5]])createLamp(p[0],p[1]);
 
     // NPCs and their routes stay on pavements/roads from the master graph.
     const nino=createNPC('nino','Nino',4,3,0xffd84d,4),luna=createNPC('luna','Luna',-22,8,0xff72b6,4),teo=createNPC('teo','Teo',22,7,0x54c7ff,4),bia=createNPC('bia','Bia',-10,-10,0x8ee15c,3),maya=createNPC('maya','Maya',68,42,0xa66bff,3),clara=createNPC('clara','Clara',-66,-10,0xf0b62d,2),rafa=createNPC('rafa','Rafa',66,-10,0x2f7fd8,2),davi=createNPC('davi','Davi',66,-60,0xe54843,2),leo=createNPC('leo','Leo',34,58,0x38a66a,2);
@@ -11297,8 +11297,8 @@
   }
   function createWorldLandmarks(){
     if(world.worldProfessional?.landmarks)return false;const items=[];
-    for(const [x,z,s]of[[-98,-18,.75],[-85,-28,.5],[-75,-62,.62],[-52,68,.58],[36,66,.5],[92,10,.68]])items.push(createWorldMushroomCluster(x,z,s));
-    const signGroup=new THREE.Group();signGroup.position.set(12,0,-5.8);signGroup.userData.otthiWorldDetail=true;worldGroup.add(signGroup);premiumBox(4.8,.24,.28,materials.wood,0,2.6,0,signGroup,0x142033);premiumBox(.24,2.6,.24,materials.wood,-1.9,1.3,0,signGroup,0x142033);premiumBox(.24,2.6,.24,materials.wood,1.9,1.3,0,signGroup,0x142033);const sign=new THREE.Mesh(new THREE.PlaneGeometry(4.35,1.15),new THREE.MeshStandardMaterial({map:signTexture('OTTHI WORLD','#103652','#ffffff'),roughness:.5,side:THREE.DoubleSide}));sign.position.set(0,2.65,.16);signGroup.add(sign);items.push(signGroup);
+    for(const [x,z,s]of[[-98,-18,.75],[-85,-28,.5],[-75,-62,.62],[-47,68,.58],[36,66,.5],[92,14,.68]])items.push(createWorldMushroomCluster(x,z,s));
+    const signGroup=new THREE.Group();signGroup.position.set(12,0,-14.5);signGroup.userData.otthiWorldDetail=true;worldGroup.add(signGroup);premiumBox(4.8,.24,.28,materials.wood,0,2.6,0,signGroup,0x142033);premiumBox(.24,2.6,.24,materials.wood,-1.9,1.3,0,signGroup,0x142033);premiumBox(.24,2.6,.24,materials.wood,1.9,1.3,0,signGroup,0x142033);const sign=new THREE.Mesh(new THREE.PlaneGeometry(4.35,1.15),new THREE.MeshStandardMaterial({map:signTexture('OTTHI WORLD','#103652','#ffffff'),roughness:.5,side:THREE.DoubleSide}));sign.position.set(0,2.65,.16);signGroup.add(sign);items.push(signGroup);
     world.worldProfessional={...(world.worldProfessional||{}),landmarks:items};return true;
   }
   function createOtthiWorldProfessionalLayer(){
@@ -15094,7 +15094,7 @@ function precompile(T,renderer,scene,camera,timings){
  }
  function createCityTrafficSignals(){
   if(cityCoast.lights)return;const root=new THREE.Group();root.name='CITY_TRAFFIC_SIGNALS';worldGroup.add(root);const steel=campaignMaterial(0x4d6269,.35),dark=campaignMaterial(0x17232c,.12);
-  for(const j of CITY_SIGNALS)for(const axis of['ns','ew'])for(const direction of[-1,1]){const h=axis==='ns'?j.ew/2:j.ns/2,w=axis==='ns'?j.ns/2:j.ew/2,x=j.x+(axis==='ns'?direction*(w+1.1):direction*(h+2.2)),z=j.z+(axis==='ns'?direction*(h+2.2):-direction*(w+1.1)),heading=axis==='ns'?(direction===1?0:Math.PI):(direction===1?Math.PI/2:-Math.PI/2),g=new THREE.Group();g.position.set(x,0,z);g.rotation.y=heading;root.add(g);campaignCylinder(g,steel,0,1.65,0,.055,3.3);campaignBox(g,dark,0,3,.03,.34,.92,.23);cityCoast.signals.push({signal:j,axis,x,z,heading});}
+  for(const j of CITY_SIGNALS)for(const axis of['ns','ew'])for(const direction of[-1,1]){const h=axis==='ns'?j.ew/2:j.ns/2,w=axis==='ns'?j.ns/2:j.ew/2;let x=j.x+(axis==='ns'?direction*(w+1.1):direction*(h+2.2)),z=j.z+(axis==='ns'?direction*(h+2.2):-direction*(w+1.1));for(let guard=0;guard<24&&typeof v704RoadAt==='function'&&v704RoadAt(x,z,.35);guard++){x+=Math.sign(x-j.x||direction)*.8;z+=Math.sign(z-j.z||direction)*.8;}const heading=axis==='ns'?(direction===1?0:Math.PI):(direction===1?Math.PI/2:-Math.PI/2),g=new THREE.Group();g.position.set(x,0,z);g.rotation.y=heading;root.add(g);campaignCylinder(g,steel,0,1.65,0,.055,3.3);campaignBox(g,dark,0,3,.03,.34,.92,.23);cityCoast.signals.push({signal:j,axis,x,z,heading});}
   mergeTrafficStatic(root);const bulbs=new THREE.InstancedMesh(new THREE.SphereGeometry(.105,10,8),new THREE.MeshBasicMaterial({color:0xffffff,toneMapped:false}),cityCoast.signals.length*3),m=new THREE.Object3D();for(const[i,head]of cityCoast.signals.entries())for(let k=0;k<3;k++){m.position.set(head.x+Math.sin(head.heading)*.16,3.29-k*.29,head.z+Math.cos(head.heading)*.16);m.scale.set(1,1,.60);m.rotation.y=head.heading;m.updateMatrix();bulbs.setMatrixAt(i*3+k,m.matrix);bulbs.setColorAt(i*3+k,new THREE.Color(0x111e24));}bulbs.name='CITY_SIGNAL_LAMPS';bulbs.instanceMatrix.needsUpdate=true;bulbs.frustumCulled=false;root.add(bulbs);cityCoast.lights=bulbs;
  }
  const CITY_SHOP_STOCK=Object.freeze({coconut:[{id:'coconut-water',name:'Água de coco natural',price:6,water:1,hunger:8}],corn:[{id:'green-corn',name:'Espiga de milho verde',price:8,hunger:26}],fastfood:[{id:'burger',name:'Hambúrguer da casa',price:14,hunger:38},{id:'combo',name:'Combo para a viagem',price:28,hunger:48,food:2},{id:'juice',name:'Suco gelado',price:6,hunger:10,water:1}],market:[{id:'groceries',name:'Sacola de alimentos',price:20,food:5},{id:'water',name:'Água para a viagem',price:8,water:3},{id:'snack',name:'Lanche fresco',price:9,hunger:25}],cafe:[{id:'bread',name:'Pão na chapa',price:7,hunger:22},{id:'breakfast',name:'Café da manhã',price:15,hunger:40},{id:'pack',name:'Pães para levar',price:12,food:3}]});
@@ -16461,7 +16461,7 @@ function precompile(T,renderer,scene,camera,timings){
   campaignBox(root,wood,-238,.8,493,4,1.6,3);campaignBox(root,blue,-238,2.65,494,4.8,.18,3.8);for(const x of[-239.8,-236.2])campaignCylinder(root,wood,x,1.85,494,.06,2);
   citySign(root,'GUARDA-VIDAS · APOIO',-238,2.25,491.43,4.5,-1,'#376679',.44);civilTarget('beach-fire-post','Posto de apoio da orla',-238,489.5,{icon:'🚒'});
   addResident('civil-lifeguard','Guarda-vidas Marina',[{x:-238,z:490,action:'photo',duration:10},{x:-240,z:505,action:'walk'},{x:-240,z:505,action:'look',duration:12}],0xc55d43);
-  for(let i=0;i<3;i++){const x=-253+i*6,z=471;campaignCylinder(root,campaignMaterial(0x6f8b91),x,.6,z,.55,1.2);citySign(root,'ALVO DE ÁGUA',x,1.8,z,3,1,'#35657a',.32);civilTarget('fire-training-'+i,'Treino de mangueira '+(i+1),x,z-2,{icon:'💧'});}
+  for(let i=0;i<3;i++){const x=-253+i*6,z=466.5;campaignCylinder(root,campaignMaterial(0x6f8b91),x,.6,z,.55,1.2);citySign(root,'ALVO DE ÁGUA',x,1.8,z,3,1,'#35657a',.32);civilTarget('fire-training-'+i,'Treino de mangueira '+(i+1),x,z-2,{icon:'💧'});}
   for(let i=0;i<4;i++){const x=-404+i*45;addResident('coast-jogger-'+i,['Bianca','Mateus','Luana','Daniel'][i],[{x,z:481,action:'walk'},{x:x+18,z:481,action:'stretch',duration:5},{x:x+18,z:483,action:'walk'},{x,z:483,action:'talk',duration:5}],0x6d9c9a+i*0x120809);}
   const moving=[ball,...civilCommunity.props.values()].filter(o=>o.parent===root);for(const o of moving)root.remove(o);mergeTrafficStatic(root);for(const o of moving)root.add(o);
   civilCreateCoastVisitors();

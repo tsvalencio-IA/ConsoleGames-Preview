@@ -57,7 +57,7 @@
   campaignBox(root,wood,-238,.8,493,4,1.6,3);campaignBox(root,blue,-238,2.65,494,4.8,.18,3.8);for(const x of[-239.8,-236.2])campaignCylinder(root,wood,x,1.85,494,.06,2);
   citySign(root,'GUARDA-VIDAS · APOIO',-238,2.25,491.43,4.5,-1,'#376679',.44);civilTarget('beach-fire-post','Posto de apoio da orla',-238,489.5,{icon:'🚒'});
   addResident('civil-lifeguard','Guarda-vidas Marina',[{x:-238,z:490,action:'photo',duration:10},{x:-240,z:505,action:'walk'},{x:-240,z:505,action:'look',duration:12}],0xc55d43);
-  for(let i=0;i<3;i++){const x=-253+i*6,z=471;campaignCylinder(root,campaignMaterial(0x6f8b91),x,.6,z,.55,1.2);citySign(root,'ALVO DE ÁGUA',x,1.8,z,3,1,'#35657a',.32);civilTarget('fire-training-'+i,'Treino de mangueira '+(i+1),x,z-2,{icon:'💧'});}
+  for(let i=0;i<3;i++){const x=-253+i*6,z=466.5;campaignCylinder(root,campaignMaterial(0x6f8b91),x,.6,z,.55,1.2);citySign(root,'ALVO DE ÁGUA',x,1.8,z,3,1,'#35657a',.32);civilTarget('fire-training-'+i,'Treino de mangueira '+(i+1),x,z-2,{icon:'💧'});}
   for(let i=0;i<4;i++){const x=-404+i*45;addResident('coast-jogger-'+i,['Bianca','Mateus','Luana','Daniel'][i],[{x,z:481,action:'walk'},{x:x+18,z:481,action:'stretch',duration:5},{x:x+18,z:483,action:'walk'},{x,z:483,action:'talk',duration:5}],0x6d9c9a+i*0x120809);}
   const moving=[ball,...civilCommunity.props.values()].filter(o=>o.parent===root);for(const o of moving)root.remove(o);mergeTrafficStatic(root);for(const o of moving)root.add(o);
   civilCreateCoastVisitors();

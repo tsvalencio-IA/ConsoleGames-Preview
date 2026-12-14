@@ -1,13 +1,13 @@
 {
   "version": 705,
-  "build": "705.28.53-teste-muse.2",
+  "build": "705.28.53-teste-muse.3",
   "javascript": [
     {
       "file": "src/modules/00-runtime-foundation.js",
       "startLine": 4,
       "endLine": 49,
       "description": "Runtime, utilitários, versão, storage e chaves de migração",
-      "sha256Body": "c02a632c70b40cec07708dfad41654b7ca60c1879252f92aaa0e19532e067dee"
+      "sha256Body": "4ff951f14bb708adad7e13dbb60609c5b30b5ff142cff120c73b3a0e14080cf1"
     },
     {
       "file": "src/modules/00a-visual-foundation-avatar-v2.js",
@@ -80,7 +80,7 @@
       "startLine": 0,
       "endLine": 0,
       "description": "Fonte central de verdade do layout mundial V704",
-      "sha256Body": "406f3b3f93d8d216a44f2050d1685d1bb0b88a23b4e447aed62656bc60d09303"
+      "sha256Body": "ffc355116d98ae2e1a0a5f0a835db21c42bc298b75d5d0eabbeb8ffca4c64d5f"
     },
     {
       "file": "src/modules/06-missions-profile-hud-inventory-tools.js",
@@ -129,7 +129,7 @@
       "startLine": 2145,
       "endLine": 2512,
       "description": "Texturas, materiais, geometria, personagem e avatar 3D",
-      "sha256Body": "d53e970c172953994d022ae6ead2578a42ca629bd2e1a14541f32d74e114fbee"
+      "sha256Body": "98f30a4a679e630f777ada6abcceb2e57fdc6f91113020a21ef7e2be4b609332"
     },
     {
       "file": "src/modules/12-world-resources-nature.js",
@@ -206,7 +206,7 @@
       "startLine": 3805,
       "endLine": 3948,
       "description": "Construção do mundo, recursos, baús, casas em nuvem e interiores",
-      "sha256Body": "17d5ab6663aee3821a23fea5939e4ae831113a654868c1032b9c75cb4c804ca8"
+      "sha256Body": "03389b5fdbe304d790428d4197dc7a11ddb2b925dc8aca8b78dfa210ba8143cb"
     },
     {
       "file": "src/modules/21-interactions-shop-social-races.js",
@@ -325,7 +325,7 @@
       "startLine": 5899,
       "endLine": 5956,
       "description": "Mundo profissional, materiais PBR, vegetação, atmosfera e detalhes",
-      "sha256Body": "72bbfb6cca9bb3c654929aa90ee2848c85f12db0ae2f46dcacb8774062ee88c5"
+      "sha256Body": "6c26e29dee438739fcce37cdc4aa525644d44ae7e37d21ad9629cddbf1d6ac16"
     },
     {
       "file": "assets/js/vehicles/brazilian-imports.js",
@@ -525,7 +525,7 @@
     {
       "file": "src/modules/56-city-coast-life.js",
       "description": "Comércio ativo, semáforos e praia ligada à Costa Verde",
-      "sha256Body": "dd586036c0c585ba9279fb2e440fb987ba1ab719d235da75dc7940a9d3b72a35",
+      "sha256Body": "486c3f8adc25ba91438383ac3377c2dbea5b8d9e05517eff5c07f572c1ba01a3",
       "startLine": 0,
       "endLine": 0
     },
@@ -581,7 +581,7 @@
     {
       "file": "src/modules/65-civil-community.js",
       "description": "Vizinhanças, praia, neve, balões e teleférico civil",
-      "sha256Body": "9be89ad5756355f2ca6683d82ac8cdeac506fd2221284f39db21f5d15da4d1a5",
+      "sha256Body": "b4d025d8a2050371f8995a1db02862d7eb880c56f8a2cbd87c478325aab79198",
       "startLine": 0,
       "endLine": 0
     },
