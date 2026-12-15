@@ -8,7 +8,7 @@
   function regionalRouteVisible(){
     return false;
   }
-  const OTTHI_GAME_WEB_BUILD = '705.28.53-teste-muse.8';
+  const OTTHI_GAME_WEB_BUILD = '705.28.53-teste-muse.9';
   window.OTTHI_GAME_VERSION = 705;
   window.OTTHI_GAME_BUILD = OTTHI_GAME_WEB_BUILD;
   const OTTHI_INDEX_BUILD = document.documentElement?.dataset?.otthiBuild || '';
@@ -4681,7 +4681,7 @@
     const records=[];
     worldGroup.traverse(obj=>{
       if(!(obj.isMesh||obj.isLine||obj.isLineSegments||obj.isPoints))return;
-      if(!obj.frustumCulled||obj.isSkinnedMesh||obj.isInstancedMesh)return;
+      if(!obj.frustumCulled||obj.isSkinnedMesh||obj.isInstancedMesh||obj.userData?.otthiMergedStatic||obj.userData?.otthiStaticCell)return;
       if(obj.userData?.alwaysVisible===true||obj.userData?.houseId||Number(obj.renderOrder||0)>=900)return;
       let node=obj,skip=false;
       while(node&&node!==worldGroup){if(excluded.has(node)||dynamicName.test(node.name||'')){skip=true;break;}node=node.parent;}
@@ -4734,6 +4734,7 @@
     const focus=typeof otGamesFocus==='function'?otGamesFocus():player;
     let culled=0;
     for(const rec of records){
+      if(rec.obj.userData.otthiMergedStatic){rec.obj.visible=false;continue;}
       const margin=rec.obj.userData.otthiDistCulled?0:12;
       const show=Math.hypot(focus.x-rec.x,focus.z-rec.z)<=range+rec.r+margin;
       rec.obj.visible=show;rec.obj.userData.otthiDistCulled=!show;
@@ -4878,12 +4879,121 @@
     perf.vehicleDetailHidden=hidden;perf.vehicleDetailShown=shown;
     perf.vehicleLiteShown=liteShown;perf.vehicleLiteTriangles=Math.round(liteTriangles);
   }
+
+  // Merge de cenário repetido por célula/material (.9). Medido na .8
+  // (Central, low): draw calls ~395 com 4.019 meshes na cadeia visível —
+  // 1.545 meshes sem nome somavam só 25,4k tri perto do jogador: é custo
+  // por desenho (árvore/poste/flor/cerca/pedra), não triângulo. Instancing
+  // global desenharia o mapa inteiro (sem frustum por instância no r128);
+  // merge por célula de 32m + material mantém frustum/distance culling
+  // por célula e corta os desenhos. Só mesh estático já registrado no
+  // culling (mesma premissa de imóvel), opaco, material único, perto do
+  // foco (<=176m, progressivo, máx. 3 grupos/passe p/ não virar hitch).
+  // Colisão é dado separado (não lê mesh): intacta. Fora do low mobile,
+  // originais voltam e células somem.
+  const staticMerge={cells:new Map(),active:false,meshes:0,triangles:0};
+  function buildStaticMergeGroup(records,material){
+    const positions=[],normals=[],colors=[],uvs=[];
+    const hasColor=records.every(r=>r.obj.geometry.attributes.color);
+    const hasUv=records.every(r=>r.obj.geometry.attributes.uv);
+    const v=new THREE.Vector3(),n=new THREE.Vector3(),nm=new THREE.Matrix3();
+    for(const rec of records){
+      const geo=rec.obj.geometry,pos=geo.attributes.position,nor=geo.attributes.normal,
+        col=geo.attributes.color,uv=geo.attributes.uv,index=geo.index?geo.index.array:null,
+        count=index?index.length:pos.count;
+      nm.getNormalMatrix(rec.obj.matrixWorld);
+      for(let i=0;i<count;i++){
+        const vi=index?index[i]:i;
+        v.fromBufferAttribute(pos,vi).applyMatrix4(rec.obj.matrixWorld);
+        positions.push(v.x,v.y,v.z);
+        if(nor){n.fromBufferAttribute(nor,vi).applyMatrix3(nm).normalize();normals.push(n.x,n.y,n.z);}
+        else normals.push(0,1,0);
+        if(hasColor)colors.push(col.getX(vi),col.getY(vi),col.getZ(vi));
+        if(hasUv)uvs.push(uv.getX(vi),uv.getY(vi));
+      }
+    }
+    if(!positions.length)return null;
+    const geo=new THREE.BufferGeometry();
+    geo.setAttribute('position',new THREE.BufferAttribute(new Float32Array(positions),3));
+    geo.setAttribute('normal',new THREE.BufferAttribute(new Float32Array(normals),3));
+    if(hasColor)geo.setAttribute('color',new THREE.BufferAttribute(new Float32Array(colors),3));
+    if(hasUv)geo.setAttribute('uv',new THREE.BufferAttribute(new Float32Array(uvs),2));
+    geo.computeBoundingSphere();
+    const mesh=new THREE.Mesh(geo,material);
+    mesh.name='static-merge-cell';
+    mesh.frustumCulled=true;
+    mesh.renderOrder=records[0].obj.renderOrder||0;
+    mesh.castShadow=false;mesh.receiveShadow=records[0].obj.receiveShadow;
+    mesh.userData.otthiStaticCell=true;
+    mesh.matrixAutoUpdate=false;
+    worldGroup.add(mesh);
+    return mesh;
+  }
+  function setStaticMergeActive(active){
+    if(staticMerge.active===active)return;
+    staticMerge.active=active;
+    for(const cell of staticMerge.cells.values()){
+      cell.mesh.visible=active;
+      for(const rec of cell.records){
+        rec.obj.userData.otthiMergedStatic=active;
+        rec.obj.visible=!active;
+        if(!active)rec.obj.userData.otthiDistCulled=false;
+      }
+    }
+    if(!active)registerStaticDistanceCullObjects();
+  }
+  function updateStaticCellMerge(){
+    const desired=!!perf.mobile&&qualityTier()==='low';
+    setStaticMergeActive(desired);
+    if(!desired)return;
+    const focus=typeof otGamesFocus==='function'?otGamesFocus():player;
+    // Visibilidade das células por distância (frustum cuida do resto).
+    for(const cell of staticMerge.cells.values()){
+      const d=Math.hypot(focus.x-cell.x,focus.z-cell.z);
+      cell.mesh.visible=d<=127+cell.r;
+    }
+    // Agrupa candidatos perto do foco ainda não fundidos.
+    const groups=new Map(),cellSize=32;
+    for(const rec of world.distanceCullObjects||[]){
+      const obj=rec.obj;
+      if(!obj.isMesh||obj.userData.otthiMergedStatic)continue;
+      if(Math.hypot(focus.x-rec.x,focus.z-rec.z)>176)continue;
+      const material=Array.isArray(obj.material)?null:obj.material;
+      if(!material||material.transparent||material.alphaTest>0)continue;
+      if(material.vertexColors&&!obj.geometry.attributes.color)continue;
+      if(material.map&&!obj.geometry.attributes.uv)continue;
+      if(obj.geometry?.morphAttributes&&Object.keys(obj.geometry.morphAttributes).length)continue;
+      const key=Math.floor(rec.x/cellSize)+'_'+Math.floor(rec.z/cellSize)+'|'+material.uuid+'|'+(obj.renderOrder||0)+'|'+(obj.receiveShadow?1:0);
+      if(staticMerge.cells.has(key))continue;
+      if(!groups.has(key))groups.set(key,{material,records:[]});
+      groups.get(key).records.push(rec);
+    }
+    let built=0;
+    for(const [key,group] of groups){
+      if(built>=3)break;
+      if(group.records.length<4)continue;
+      const mesh=buildStaticMergeGroup(group.records,group.material);
+      if(!mesh)continue;
+      let x=0,z=0;for(const rec of group.records){x+=rec.x;z+=rec.z;}
+      x/=group.records.length;z/=group.records.length;
+      const r=mesh.geometry.boundingSphere?.radius||cellSize;
+      staticMerge.cells.set(key,{mesh,records:group.records,x,z,r});
+      for(const rec of group.records){rec.obj.userData.otthiMergedStatic=true;rec.obj.visible=false;}
+      staticMerge.meshes+=group.records.length;
+      staticMerge.triangles+=Math.round(mesh.geometry.attributes.position.count/3);
+      built++;
+    }
+    perf.staticMergeCells=staticMerge.cells.size;
+    perf.staticMergeMeshes=staticMerge.meshes;
+    perf.staticMergeTriangles=staticMerge.triangles;
+  }
   function updateVisualLOD(){
     // Objetos criados depois do freeze inicial (expansão do mundo, catálogo)
     // nunca entravam no culling estático: re-registra a cada 12s.
     if(performance.now()-(perf.staticCullRegisteredAt||0)>12000)registerStaticDistanceCullObjects();
     applyLowGpuMaterials();
     updateStaticDistanceVisibility();
+    updateStaticCellMerge();
     updateVehicleDetailLOD();
     updateManagedVisualLODs(camera);
     updateManagedOutlineVisibility();
@@ -4903,12 +5013,12 @@
   function activeVehicleCount(){return world.vehicles.filter(v=>v?.group?.visible!==false).length+world.buses.filter(v=>v?.group?.visible!==false).length+world.policeCars.filter(v=>v?.group?.visible!==false).length+world.fireTrucks.filter(v=>v?.group?.visible!==false).length+world.ambulances.filter(v=>v?.group?.visible!==false).length;}
   function runtimeDiagnostics(){
     const mode=auditPlayerMode('diagnostics'),render=renderer?.info?.render||{},memory=renderer?.info?.memory||{};
-    return{version:APP_VERSION,running,paused,mode:mode.state,modeValid:mode.valid,modeConflicts:mode.conflicts,fps:+perf.fps.toFixed(1),frameMs:+(1000/Math.max(1,perf.fps)).toFixed(1),drawCalls:Number(render.calls||0),triangles:Number(render.triangles||0),geometries:Number(memory.geometries||0),textures:Number(memory.textures||0),npcs:world.npcs.length,vehicles:activeVehicleCount(),aiTicks:perf.aiTicks,trafficTicks:perf.trafficTicks,governor:performanceGovernorState(),culling:{enabled:perf.cullingEnabled,bypassed:perf.cullingBypassed,total:world.staticRenderObjects||0,criticalVisible:perf.criticalVisible,criticalHidden:perf.criticalHidden,dynamicVisible:perf.dynamicVisible,dynamicHidden:perf.dynamicHidden,staticRegistered:perf.staticCullRegistered||0,staticCulled:perf.staticCulled||0,trafficVisible:perf.trafficVisible||0,trafficHidden:perf.trafficHidden||0,matrixFrozen:perf.matrixFrozen||0,matrixFrozenGroups:perf.matrixFrozenGroups||0,vehicleDetailHidden:perf.vehicleDetailHidden||0,vehicleDetailShown:perf.vehicleDetailShown||0,vehicleLiteShown:perf.vehicleLiteShown||0,vehicleLiteTriangles:perf.vehicleLiteTriangles||0,lowGpuSplitCells:perf.lowGpuSplitCells||0,lowGpuSplitTriangles:perf.lowGpuSplitTriangles||0},visual:visualFoundationDiagnostics(),avatar:avatarFoundationDiagnostics(),pwaInstalled:pwaInstalled(),online:navigator.onLine,browser:navigator.userAgent,save:{version:state.version,lastSaved:Number(state.lastSaved||0),database:window.OTTHOS_DB?.name||'',schema:window.OTTHOS_DB?.schema||0},multiplayer:window.OTTHOS_RTDB?.status?.()||{configured:false,connected:false}};
+    return{version:APP_VERSION,running,paused,mode:mode.state,modeValid:mode.valid,modeConflicts:mode.conflicts,fps:+perf.fps.toFixed(1),frameMs:+(1000/Math.max(1,perf.fps)).toFixed(1),drawCalls:Number(render.calls||0),triangles:Number(render.triangles||0),geometries:Number(memory.geometries||0),textures:Number(memory.textures||0),npcs:world.npcs.length,vehicles:activeVehicleCount(),aiTicks:perf.aiTicks,trafficTicks:perf.trafficTicks,governor:performanceGovernorState(),culling:{enabled:perf.cullingEnabled,bypassed:perf.cullingBypassed,total:world.staticRenderObjects||0,criticalVisible:perf.criticalVisible,criticalHidden:perf.criticalHidden,dynamicVisible:perf.dynamicVisible,dynamicHidden:perf.dynamicHidden,staticRegistered:perf.staticCullRegistered||0,staticCulled:perf.staticCulled||0,trafficVisible:perf.trafficVisible||0,trafficHidden:perf.trafficHidden||0,matrixFrozen:perf.matrixFrozen||0,matrixFrozenGroups:perf.matrixFrozenGroups||0,vehicleDetailHidden:perf.vehicleDetailHidden||0,vehicleDetailShown:perf.vehicleDetailShown||0,vehicleLiteShown:perf.vehicleLiteShown||0,vehicleLiteTriangles:perf.vehicleLiteTriangles||0,lowGpuSplitCells:perf.lowGpuSplitCells||0,lowGpuSplitTriangles:perf.lowGpuSplitTriangles||0,staticMergeCells:perf.staticMergeCells||0,staticMergeMeshes:perf.staticMergeMeshes||0,staticMergeTriangles:perf.staticMergeTriangles||0},visual:visualFoundationDiagnostics(),avatar:avatarFoundationDiagnostics(),pwaInstalled:pwaInstalled(),online:navigator.onLine,browser:navigator.userAgent,save:{version:state.version,lastSaved:Number(state.lastSaved||0),database:window.OTTHOS_DB?.name||'',schema:window.OTTHOS_DB?.schema||0},multiplayer:window.OTTHOS_RTDB?.status?.()||{configured:false,connected:false}};
   }
   function ensureTechnicalPanel(){
     if(technicalPanel)return technicalPanel;const style=document.createElement('style');style.id='otthosTechnicalPanelStyle';style.textContent='.otthos-tech-panel{position:fixed;z-index:100000;right:max(8px,env(safe-area-inset-right));top:max(8px,env(safe-area-inset-top));width:min(330px,calc(100vw - 16px));max-height:calc(100vh - 16px);overflow:auto;padding:12px;border:1px solid rgba(116,220,255,.65);border-radius:14px;background:rgba(4,13,25,.94);color:#eaf8ff;font:700 12px/1.45 ui-monospace,SFMono-Regular,Consolas,monospace;box-shadow:0 16px 45px rgba(0,0,0,.45);backdrop-filter:blur(10px)}.otthos-tech-panel[hidden]{display:none!important}.otthos-tech-panel header{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px}.otthos-tech-panel h2{font:900 14px/1.2 system-ui,sans-serif;margin:0}.otthos-tech-panel button{border:0;border-radius:8px;background:#dff7ff;color:#082032;padding:5px 9px;font-weight:900}.otthos-tech-panel pre{white-space:pre-wrap;word-break:break-word;margin:0;color:#c9edff}';document.head.appendChild(style);technicalPanel=document.createElement('aside');technicalPanel.className='otthos-tech-panel';technicalPanel.hidden=true;technicalPanel.setAttribute('aria-label','Painel técnico OTTHOS');technicalPanel.innerHTML='<header><h2>OTTHI • diagnóstico V702</h2><button type="button" data-tech-close>Fechar</button></header><pre data-tech-data></pre>';document.body.appendChild(technicalPanel);technicalPanel.querySelector('[data-tech-close]').onclick=()=>toggleTechnicalPanel(false);return technicalPanel;
   }
-  function refreshTechnicalPanel(){if(!technicalPanelVisible)return;const panel=ensureTechnicalPanel(),d=runtimeDiagnostics(),mp=typeof multiplayerV2Diagnostics==='function'?multiplayerV2Diagnostics():null;panel.querySelector('[data-tech-data]').textContent=[`FPS: ${d.fps} • frame: ${d.frameMs} ms`,`Draw calls: ${d.drawCalls} • triângulos: ${d.triangles}`,`Geometrias: ${d.geometries} • texturas: ${d.textures}`,`Materiais cache: ${d.visual.materials.immutable} • acertos: ${d.visual.materials.hits}`,`LOD: ${d.visual.lod.registered} • perto: ${d.visual.lod.near} • longe: ${d.visual.lod.far}`,`Contornos: ${d.visual.outlines.visible} visíveis • ${d.visual.outlines.hidden} distantes`,`NPCs: ${d.npcs} • veículos ativos: ${d.vehicles}`,`IA: ${d.aiTicks} ticks • trânsito: ${d.trafficTicks} ticks`,`Culling: ${d.culling.enabled} ativo • ${d.culling.bypassed} protegido • superfícies ${d.culling.criticalVisible}/${d.culling.criticalHidden} • dinâmicos ${d.culling.dynamicVisible}/${d.culling.dynamicHidden} • estáticos ${d.culling.staticRegistered} reg/${d.culling.staticCulled} ocultos • tráfego ${d.culling.trafficVisible} vis/${d.culling.trafficHidden} ocultos • GPU low ${d.culling.lowGpuSplitCells} células/${d.culling.lowGpuSplitTriangles} tri divididos • veículo leve ${d.culling.vehicleLiteShown} (${d.culling.vehicleLiteTriangles} tri)`,`Avatar: schema V${d.avatar.stateVersion} • fallback ${d.avatar.fallbackActive?'ativo':'inativo'}`,`Modo: ${d.mode}${d.modeValid?'':' • CONFLITO '+d.modeConflicts.join(', ')}`,`Qualidade: ${qualityTier()} • DPR: ${renderer?.getPixelRatio?.().toFixed?.(2)||0}`,`Governor: escala ${d.governor.renderScale} • pressão ${d.governor.pressure}% • RAF ${d.governor.rafHz} Hz • sim ${d.governor.simulationHz} Hz`,`PWA instalada: ${d.pwaInstalled?'sim':'não'} • online: ${d.online?'sim':'não'}`,`Save: schema ${d.save.schema||'n/d'} • V${d.save.version}`,`Multiplayer: ${d.multiplayer.connected?'conectado':d.multiplayer.configured?'configurado/offline':'não configurado'}`,mp?`MP Core V2: protocolo ${mp.protocol} • peers ${mp.motionPeers} • buffer ${mp.bufferAvg.toFixed(1)}/${mp.bufferMax}`:'MP Core V2: indisponível',mp?`Rede V2: snapshot ${mp.snapshotMs} ms • jitter ${mp.jitterMs} ms • extrapolações ${mp.extrapolated} • correções ${mp.corrections}`:'',mp?`Autoridade: ${mp.isAuthority?'este aparelho':mp.authority||'aguardando'} • esporte ${mp.sport||'nenhum'} • host ${mp.sportHost||'-'}`:'',mp?`Dados estimados V2: ↑ ${(mp.bytesUp/1024).toFixed(1)} KB • ↓ ${(mp.bytesDown/1024).toFixed(1)} KB • writes ${mp.writes}`:'',`Navegador: ${navigator.userAgent}`].filter(Boolean).join('\n');}
+  function refreshTechnicalPanel(){if(!technicalPanelVisible)return;const panel=ensureTechnicalPanel(),d=runtimeDiagnostics(),mp=typeof multiplayerV2Diagnostics==='function'?multiplayerV2Diagnostics():null;panel.querySelector('[data-tech-data]').textContent=[`FPS: ${d.fps} • frame: ${d.frameMs} ms`,`Draw calls: ${d.drawCalls} • triângulos: ${d.triangles}`,`Geometrias: ${d.geometries} • texturas: ${d.textures}`,`Materiais cache: ${d.visual.materials.immutable} • acertos: ${d.visual.materials.hits}`,`LOD: ${d.visual.lod.registered} • perto: ${d.visual.lod.near} • longe: ${d.visual.lod.far}`,`Contornos: ${d.visual.outlines.visible} visíveis • ${d.visual.outlines.hidden} distantes`,`NPCs: ${d.npcs} • veículos ativos: ${d.vehicles}`,`IA: ${d.aiTicks} ticks • trânsito: ${d.trafficTicks} ticks`,`Culling: ${d.culling.enabled} ativo • ${d.culling.bypassed} protegido • superfícies ${d.culling.criticalVisible}/${d.culling.criticalHidden} • dinâmicos ${d.culling.dynamicVisible}/${d.culling.dynamicHidden} • estáticos ${d.culling.staticRegistered} reg/${d.culling.staticCulled} ocultos • tráfego ${d.culling.trafficVisible} vis/${d.culling.trafficHidden} ocultos • GPU low ${d.culling.lowGpuSplitCells} células/${d.culling.lowGpuSplitTriangles} tri divididos • veículo leve ${d.culling.vehicleLiteShown} (${d.culling.vehicleLiteTriangles} tri) • merge cenário ${d.culling.staticMergeCells} células/${d.culling.staticMergeMeshes} meshes`,`Avatar: schema V${d.avatar.stateVersion} • fallback ${d.avatar.fallbackActive?'ativo':'inativo'}`,`Modo: ${d.mode}${d.modeValid?'':' • CONFLITO '+d.modeConflicts.join(', ')}`,`Qualidade: ${qualityTier()} • DPR: ${renderer?.getPixelRatio?.().toFixed?.(2)||0}`,`Governor: escala ${d.governor.renderScale} • pressão ${d.governor.pressure}% • RAF ${d.governor.rafHz} Hz • sim ${d.governor.simulationHz} Hz`,`PWA instalada: ${d.pwaInstalled?'sim':'não'} • online: ${d.online?'sim':'não'}`,`Save: schema ${d.save.schema||'n/d'} • V${d.save.version}`,`Multiplayer: ${d.multiplayer.connected?'conectado':d.multiplayer.configured?'configurado/offline':'não configurado'}`,mp?`MP Core V2: protocolo ${mp.protocol} • peers ${mp.motionPeers} • buffer ${mp.bufferAvg.toFixed(1)}/${mp.bufferMax}`:'MP Core V2: indisponível',mp?`Rede V2: snapshot ${mp.snapshotMs} ms • jitter ${mp.jitterMs} ms • extrapolações ${mp.extrapolated} • correções ${mp.corrections}`:'',mp?`Autoridade: ${mp.isAuthority?'este aparelho':mp.authority||'aguardando'} • esporte ${mp.sport||'nenhum'} • host ${mp.sportHost||'-'}`:'',mp?`Dados estimados V2: ↑ ${(mp.bytesUp/1024).toFixed(1)} KB • ↓ ${(mp.bytesDown/1024).toFixed(1)} KB • writes ${mp.writes}`:'',`Navegador: ${navigator.userAgent}`].filter(Boolean).join('\n');}
   function toggleTechnicalPanel(force){technicalPanelVisible=typeof force==='boolean'?force:!technicalPanelVisible;const panel=ensureTechnicalPanel();panel.hidden=!technicalPanelVisible;if(technicalPanelVisible)refreshTechnicalPanel();}
   function initTechnicalPanel(){
     window.addEventListener('keydown',event=>{if(event.code==='F3'){event.preventDefault();toggleTechnicalPanel();}});
