@@ -1,13 +1,13 @@
 {
   "version": 705,
-  "build": "705.28.53-teste-muse.11",
+  "build": "705.28.53-teste-muse.12",
   "javascript": [
     {
       "file": "src/modules/00-runtime-foundation.js",
       "startLine": 4,
       "endLine": 49,
       "description": "Runtime, utilitários, versão, storage e chaves de migração",
-      "sha256Body": "246094e72251a4cc78d22965d1a9c833c27a6d2da103a9d36d2590c811dc1fdd"
+      "sha256Body": "94cd174695836c0df73febdef190d4bb0f8036bc8415d18b5c3af8ba150c316a"
     },
     {
       "file": "src/modules/00a-visual-foundation-avatar-v2.js",
@@ -115,7 +115,7 @@
       "startLine": 1808,
       "endLine": 2074,
       "description": "Responsividade, AR, modos, qualidade, LOD e diagnóstico",
-      "sha256Body": "c0e775ff2de473e8ba0dc64812a1af066325591385de2f0ae5b2d1e2e22f5ac6"
+      "sha256Body": "d61f6313d0ee81bbe376a09eb7028efa966af15fafd131535e3105b8d3303303"
     },
     {
       "file": "src/modules/10-player-skills.js",

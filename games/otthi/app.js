@@ -8,7 +8,7 @@
   function regionalRouteVisible(){
     return false;
   }
-  const OTTHI_GAME_WEB_BUILD = '705.28.53-teste-muse.11';
+  const OTTHI_GAME_WEB_BUILD = '705.28.53-teste-muse.12';
   window.OTTHI_GAME_VERSION = 705;
   window.OTTHI_GAME_BUILD = OTTHI_GAME_WEB_BUILD;
   const OTTHI_INDEX_BUILD = document.documentElement?.dataset?.otthiBuild || '';
@@ -4751,7 +4751,14 @@
   // cada roda vira cilindro proxy de 14 lados (giro preservado). Perto,
   // ocupado ou do jogador: detalhe completo original, sem tocar em física,
   // entrada, carona ou missão — é só troca de geometria/visibilidade.
-  const vehicleLite={material:null,wheelGeometries:new Map(),buildsThisPass:0};
+  // .12: construir o corpo leve decima ~57k tri (~171k vértices, chave de
+  // string por vértice) — dezenas a centenas de ms por veículo. Na .11 o
+  // alcance leve caiu pra 7m e todo veículo visível sem corpo leve entrava
+  // na fila a até 2,5 builds/s (1 por passe de LOD), comendo a CPU que o
+  // corte deveria devolver (medido: .10 13 FPS -> .11 5-6 FPS). Agora:
+  // geometria decimada em cache por modelo+cor (mesmo carro não decima de
+  // novo) e orçamento de tempo entre builds (2s, 4s sob pressão de FPS).
+  const vehicleLite={material:null,wheelGeometries:new Map(),bodyGeometries:new Map(),buildsThisPass:0,builds:0,buildMs:0,cacheHits:0,lastBuildAt:0};
   function vehicleLiteWheelGeometry(radius){
     const key=Math.round(radius*100);
     if(!vehicleLite.wheelGeometries.has(key)){
@@ -4764,7 +4771,23 @@
     }
     return vehicleLite.wheelGeometries.get(key);
   }
+  function vehicleLiteCacheKey(bodyParts){
+    const paint=bodyParts.find(o=>o.name==='paint');
+    return bodyParts.map(o=>o.geometry?.uuid||'').join('|')+'#'+(paint?.material?.color?.getHexString?.()||'');
+  }
   function buildVehicleLiteBody(group,bodyParts){
+    const cacheKey=vehicleLiteCacheKey(bodyParts);
+    const cached=vehicleLite.bodyGeometries.get(cacheKey);
+    if(cached){
+      vehicleLite.cacheHits++;
+      if(!vehicleLite.material)vehicleLite.material=new THREE.MeshStandardMaterial({vertexColors:true,roughness:.55,metalness:.18,side:THREE.DoubleSide});
+      const mesh=new THREE.Mesh(cached,vehicleLite.material);
+      mesh.name='vehicle-lite-body';mesh.castShadow=false;mesh.receiveShadow=true;
+      mesh.userData.otthiVehicleLite=true;
+      bodyParts[0].parent.add(mesh);
+      return mesh;
+    }
+    const buildStarted=performance.now();
     // Decimação por cluster: vértices na mesma célula de 7,5cm colapsam no
     // centroide; triângulo degenerado cai. Normal original do 1º vértice do
     // cluster preserva o sombreamento aproximado da silhueta.
@@ -4804,6 +4827,8 @@
     geo.setAttribute('normal',new THREE.BufferAttribute(norOut,3));
     geo.setAttribute('color',new THREE.BufferAttribute(new Float32Array(colors),3));
     geo.computeBoundingSphere();
+    vehicleLite.bodyGeometries.set(cacheKey,geo);
+    vehicleLite.builds++;vehicleLite.buildMs+=Math.round(performance.now()-buildStarted);vehicleLite.lastBuildAt=performance.now();
     if(!vehicleLite.material)vehicleLite.material=new THREE.MeshStandardMaterial({vertexColors:true,roughness:.55,metalness:.18,side:THREE.DoubleSide});
     const mesh=new THREE.Mesh(geo,vehicleLite.material);
     mesh.name='vehicle-lite-body';
@@ -4850,7 +4875,13 @@
       const wantLite=!keep&&Number.isFinite(liteRange)&&group.visible!==false
         &&group.userData.otthiLiteBodyParts.length>0
         &&dist>liteRange-(group.userData.otthiLiteActive?2:0);
-      if(wantLite&&!group.userData.otthiLiteMesh&&vehicleLite.buildsThisPass<1){
+      // Orçamento de build (.12): no máximo 1 decimação a cada 2s (4s se o
+      // FPS já está baixo); reaproveitar geometria do cache é barato e não
+      // espera. Sem isso a fila de builds da .11 comia o ganho do corte.
+      const liteCooldown=perf.fps>0&&perf.fps<12?4000:2000;
+      if(wantLite&&!group.userData.otthiLiteMesh&&vehicleLite.buildsThisPass<1
+        &&(performance.now()-vehicleLite.lastBuildAt>=liteCooldown
+          ||vehicleLite.bodyGeometries.has(vehicleLiteCacheKey(group.userData.otthiLiteBodyParts)))){
         vehicleLite.buildsThisPass++;
         group.userData.otthiLiteMesh=buildVehicleLiteBody(group,group.userData.otthiLiteBodyParts);
       }
@@ -5106,7 +5137,11 @@
   // ao início do fog (105-120m, sem pipocar antes de ser visível), placas
   // e tráfego aéreo mais curtos e DPR econômico .55->.50. Colisão, missão,
   // interação e multiplayer são dados separados: intactos.
+  const nearBandCache={at:0,bands:null};
   function nearBandCensus(){
+    // Só sob demanda (diagnóstico), nunca por frame; cache de 5s pra painel
+    // técnico aberto não varrer a cena a cada refresh (.12).
+    if(nearBandCache.bands&&performance.now()-nearBandCache.at<5000)return nearBandCache.bands;
     const focus=typeof otGamesFocus==='function'?otGamesFocus():player;
     const bands=[[0,15],[15,30],[30,60],[60,120],[120,1e9]].map(([a,b])=>({from:a,to:b===1e9?null:b,meshes:0,triangles:0}));
     if(!worldGroup)return bands;
@@ -5123,6 +5158,7 @@
       }
       for(const child of node.children||[])stack.push([child,visible]);
     }
+    nearBandCache.at=performance.now();nearBandCache.bands=bands;
     return bands;
   }
   function updateVisualLOD(){
@@ -5152,7 +5188,7 @@
   function activeVehicleCount(){return world.vehicles.filter(v=>v?.group?.visible!==false).length+world.buses.filter(v=>v?.group?.visible!==false).length+world.policeCars.filter(v=>v?.group?.visible!==false).length+world.fireTrucks.filter(v=>v?.group?.visible!==false).length+world.ambulances.filter(v=>v?.group?.visible!==false).length;}
   function runtimeDiagnostics(){
     const mode=auditPlayerMode('diagnostics'),render=renderer?.info?.render||{},memory=renderer?.info?.memory||{};
-    return{version:APP_VERSION,running,paused,mode:mode.state,modeValid:mode.valid,modeConflicts:mode.conflicts,fps:+perf.fps.toFixed(1),frameMs:+(1000/Math.max(1,perf.fps)).toFixed(1),drawCalls:Number(render.calls||0),triangles:Number(render.triangles||0),geometries:Number(memory.geometries||0),textures:Number(memory.textures||0),npcs:world.npcs.length,vehicles:activeVehicleCount(),aiTicks:perf.aiTicks,trafficTicks:perf.trafficTicks,governor:performanceGovernorState(),nearBand:nearBandCensus(),culling:{enabled:perf.cullingEnabled,bypassed:perf.cullingBypassed,total:world.staticRenderObjects||0,criticalVisible:perf.criticalVisible,criticalHidden:perf.criticalHidden,dynamicVisible:perf.dynamicVisible,dynamicHidden:perf.dynamicHidden,staticRegistered:perf.staticCullRegistered||0,staticCulled:perf.staticCulled||0,trafficVisible:perf.trafficVisible||0,trafficHidden:perf.trafficHidden||0,matrixFrozen:perf.matrixFrozen||0,matrixFrozenGroups:perf.matrixFrozenGroups||0,vehicleDetailHidden:perf.vehicleDetailHidden||0,vehicleDetailShown:perf.vehicleDetailShown||0,vehicleLiteShown:perf.vehicleLiteShown||0,vehicleLiteTriangles:perf.vehicleLiteTriangles||0,lowGpuSplitCells:perf.lowGpuSplitCells||0,lowGpuSplitTriangles:perf.lowGpuSplitTriangles||0,staticMergeCells:perf.staticMergeCells||0,staticMergeMeshes:perf.staticMergeMeshes||0,staticMergeTriangles:perf.staticMergeTriangles||0,zoneRoots:perf.zoneRoots||0,zoneRootObjects:perf.zoneRootObjects||0,zoneSleeping:perf.zoneSleeping||0,zoneSleepObjects:perf.zoneSleepObjects||0,zoneRegisterMs:perf.zoneRegisterMs||0,zoneHouseSleeping:perf.zoneHouseSleeping||0},visual:visualFoundationDiagnostics(),avatar:avatarFoundationDiagnostics(),pwaInstalled:pwaInstalled(),online:navigator.onLine,browser:navigator.userAgent,save:{version:state.version,lastSaved:Number(state.lastSaved||0),database:window.OTTHOS_DB?.name||'',schema:window.OTTHOS_DB?.schema||0},multiplayer:window.OTTHOS_RTDB?.status?.()||{configured:false,connected:false}};
+    return{version:APP_VERSION,running,paused,mode:mode.state,modeValid:mode.valid,modeConflicts:mode.conflicts,fps:+perf.fps.toFixed(1),frameMs:+(1000/Math.max(1,perf.fps)).toFixed(1),drawCalls:Number(render.calls||0),triangles:Number(render.triangles||0),geometries:Number(memory.geometries||0),textures:Number(memory.textures||0),npcs:world.npcs.length,vehicles:activeVehicleCount(),aiTicks:perf.aiTicks,trafficTicks:perf.trafficTicks,governor:performanceGovernorState(),nearBand:nearBandCensus(),culling:{enabled:perf.cullingEnabled,bypassed:perf.cullingBypassed,total:world.staticRenderObjects||0,criticalVisible:perf.criticalVisible,criticalHidden:perf.criticalHidden,dynamicVisible:perf.dynamicVisible,dynamicHidden:perf.dynamicHidden,staticRegistered:perf.staticCullRegistered||0,staticCulled:perf.staticCulled||0,trafficVisible:perf.trafficVisible||0,trafficHidden:perf.trafficHidden||0,matrixFrozen:perf.matrixFrozen||0,matrixFrozenGroups:perf.matrixFrozenGroups||0,vehicleDetailHidden:perf.vehicleDetailHidden||0,vehicleDetailShown:perf.vehicleDetailShown||0,vehicleLiteShown:perf.vehicleLiteShown||0,vehicleLiteTriangles:perf.vehicleLiteTriangles||0,vehicleLiteBuilds:vehicleLite.builds,vehicleLiteBuildMs:vehicleLite.buildMs,vehicleLiteCacheHits:vehicleLite.cacheHits,lowGpuSplitCells:perf.lowGpuSplitCells||0,lowGpuSplitTriangles:perf.lowGpuSplitTriangles||0,staticMergeCells:perf.staticMergeCells||0,staticMergeMeshes:perf.staticMergeMeshes||0,staticMergeTriangles:perf.staticMergeTriangles||0,zoneRoots:perf.zoneRoots||0,zoneRootObjects:perf.zoneRootObjects||0,zoneSleeping:perf.zoneSleeping||0,zoneSleepObjects:perf.zoneSleepObjects||0,zoneRegisterMs:perf.zoneRegisterMs||0,zoneHouseSleeping:perf.zoneHouseSleeping||0},visual:visualFoundationDiagnostics(),avatar:avatarFoundationDiagnostics(),pwaInstalled:pwaInstalled(),online:navigator.onLine,browser:navigator.userAgent,save:{version:state.version,lastSaved:Number(state.lastSaved||0),database:window.OTTHOS_DB?.name||'',schema:window.OTTHOS_DB?.schema||0},multiplayer:window.OTTHOS_RTDB?.status?.()||{configured:false,connected:false}};
   }
   function ensureTechnicalPanel(){
     if(technicalPanel)return technicalPanel;const style=document.createElement('style');style.id='otthosTechnicalPanelStyle';style.textContent='.otthos-tech-panel{position:fixed;z-index:100000;right:max(8px,env(safe-area-inset-right));top:max(8px,env(safe-area-inset-top));width:min(330px,calc(100vw - 16px));max-height:calc(100vh - 16px);overflow:auto;padding:12px;border:1px solid rgba(116,220,255,.65);border-radius:14px;background:rgba(4,13,25,.94);color:#eaf8ff;font:700 12px/1.45 ui-monospace,SFMono-Regular,Consolas,monospace;box-shadow:0 16px 45px rgba(0,0,0,.45);backdrop-filter:blur(10px)}.otthos-tech-panel[hidden]{display:none!important}.otthos-tech-panel header{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px}.otthos-tech-panel h2{font:900 14px/1.2 system-ui,sans-serif;margin:0}.otthos-tech-panel button{border:0;border-radius:8px;background:#dff7ff;color:#082032;padding:5px 9px;font-weight:900}.otthos-tech-panel pre{white-space:pre-wrap;word-break:break-word;margin:0;color:#c9edff}';document.head.appendChild(style);technicalPanel=document.createElement('aside');technicalPanel.className='otthos-tech-panel';technicalPanel.hidden=true;technicalPanel.setAttribute('aria-label','Painel técnico OTTHOS');technicalPanel.innerHTML='<header><h2>OTTHI • diagnóstico V702</h2><button type="button" data-tech-close>Fechar</button></header><pre data-tech-data></pre>';document.body.appendChild(technicalPanel);technicalPanel.querySelector('[data-tech-close]').onclick=()=>toggleTechnicalPanel(false);return technicalPanel;
