@@ -194,7 +194,28 @@
       gpu.criticalTotal=(world.criticalSurfaces||[]).length;gpu.ocean=(world.criticalSurfaces||[]).filter(m=>m.name==='COSTA_VERDE_OCEAN').map(m=>({visible:m.visible,culled:!!m.userData.otthiDistanceCulled,parent:!!m.parent}));
       gpu.programs=renderer?.info?.programs?.length||0;
       gpu.canvas=renderer?.domElement?{w:renderer.domElement.width,h:renderer.domElement.height}:null;
-      return{objects,meshes,visibleMeshes,triangles:Math.round(triangles),visibleLines:lines,farMeshes,farTriangles:Math.round(farTriangles),gpu,
+      const zones=(()=>{const bands=[[0,60],[60,115],[115,175],[175,300],[300,1e9]].map(([lo,hi])=>({lo,hi:hi>1e8?null:hi,visibleMeshes:0,triangles:0,objects:0}));
+        const bandOf=d=>bands.find(b=>d>=b.lo&&(b.hi===null||d<b.hi))||bands[bands.length-1];
+        const roots=[];
+        for(const child of worldGroup?.children||[]){let objs=0,visMeshes=0,tris=0;const walkRoot=(o,vis)=>{objs++;const v=vis&&o.visible!==false;const e=o.matrixWorld?.elements||[],d=Math.hypot((e[12]||0)-player.x,(e[14]||0)-player.z);bandOf(d).objects++;
+          if(o.isMesh&&v){visMeshes++;const g=o.geometry,tri=g?(g.index?g.index.count:g.attributes.position.count)/3:0;tris+=tri;const b=bandOf(d);b.visibleMeshes++;b.triangles+=tri;}
+          for(const c of o.children||[])walkRoot(c,v);};
+          walkRoot(child,true);const e=child.matrixWorld?.elements||[];
+          roots.push({name:child.name||child.type,objects:objs,visibleMeshes:visMeshes,triangles:Math.round(tris),visible:child.visible!==false,dist:Math.round(Math.hypot((e[12]||0)-player.x,(e[14]||0)-player.z))});}
+        for(const b of bands)b.triangles=Math.round(b.triangles);
+        const farWhy={};const dynName=/npc|vehicle|carro|bus|onibus|metro|trem|train|boat|barco|plane|aviao|heli|balloon|balao|cable|teleferico|ferris|animal|enemy|inimigo|ghost|player|cloud|nuvem|water|agua|route|rota|waypoint|campfire|fogueira|police|policia|ambulance|ambulancia|kart|sport|family|familia|actor|traffic|transito|fireball|sky|ceu|sun|sol/i;
+        const walkWhy=(o,vis,anc)=>{const v=vis&&o.visible!==false;const named=o.name&&!['Group','Mesh','Scene'].includes(o.name)?o.name:anc;
+          if(o.isMesh&&v){const e=o.matrixWorld?.elements||[],d=Math.hypot((e[12]||0)-player.x,(e[14]||0)-player.z);
+            if(d>175){const g=o.geometry,tri=g?(g.index?g.index.count:g.attributes.position.count)/3:0;
+              const why=o.isInstancedMesh?'instanced':o.isSkinnedMesh?'skinned':o.userData?.otthiStaticCell?'split/merge-cell':o.userData?.houseId?'houseId':Number(o.renderOrder||0)>=900?'overlay':!o.frustumCulled?'no-frustum-cull':(g?.boundingSphere?.radius||0)>60?'radius>60':dynName.test(named||'')?'dynamic-name':'other';
+              const rec=farWhy[why]||{meshes:0,triangles:0,examples:{}};rec.meshes++;rec.triangles+=tri;const pk=named||o.type;rec.examples[pk]=(rec.examples[pk]||0)+1;farWhy[why]=rec;}}
+          for(const c of o.children||[])walkWhy(c,v,named);};
+        if(worldGroup)walkWhy(worldGroup,true,'');
+        for(const rec of Object.values(farWhy)){rec.triangles=Math.round(rec.triangles);rec.examples=Object.entries(rec.examples).sort((a,b)=>b[1]-a[1]).slice(0,6);}
+        return{bands,farWhy,worldChildren:roots.length,
+          farRoots:roots.filter(r=>r.dist>175).length,farRootObjects:roots.filter(r=>r.dist>175).reduce((s,r)=>s+r.objects,0),
+          topRoots:roots.sort((a,b)=>b.objects-a.objects).slice(0,20)};})();
+      return{objects,meshes,visibleMeshes,triangles:Math.round(triangles),visibleLines:lines,farMeshes,farTriangles:Math.round(farTriangles),gpu,zones,
         topGroups:[...groups.entries()].sort((a,b)=>b[1].triangles-a[1].triangles).slice(0,25).map(([name,r])=>({name,meshes:r.meshes,triangles:Math.round(r.triangles)}))};},
     sceneStability:()=>({critical:world.criticalSurfaces.length,hiddenCritical:world.criticalSurfaces.filter(m=>m&&!m.visible).length,frustumCulledCritical:world.criticalSurfaces.filter(m=>m?.frustumCulled).length,staticRenderObjects:world.staticRenderObjects||0,frustumEnabledStatic:(()=>{let n=0;worldGroup?.traverse?.(o=>{if((o.isMesh||o.isLine||o.isSprite)&&o.frustumCulled)n++;});return n;})(),mobile:perf.mobile,shadows:!!renderer?.shadowMap?.enabled}),
     mobileLayout:()=>({portrait:document.body.classList.contains('ui-portrait'),landscape:document.body.classList.contains('ui-landscape'),tiny:document.body.classList.contains('ui-tiny'),skillsOpen:!!state.ui.skillsOpen,quickOpen:!!state.ui.quickOpen}),

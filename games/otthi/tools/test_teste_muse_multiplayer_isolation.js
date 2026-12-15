@@ -11,7 +11,7 @@ assert(deployedWhitelist.includes('bairro-montanha'));
 assert(!deployedWhitelist.includes('teste-muse'));
 const store=new Map();
 const window={
-  OTTHI_CONFIG:{testMode:true,build:'705.28.53-teste-muse.9',defaultRoom:'teste-muse',physicalRoom:'bairro-montanha',sessionTag:'teste-muse.2',storagePrefix:'otthi-teste-muse:',firebaseRoot:'otthosWorld',rooms:[{id:'teste-muse',capacity:10}]},
+  OTTHI_CONFIG:{testMode:true,build:'705.28.53-teste-muse.10',defaultRoom:'teste-muse',physicalRoom:'bairro-montanha',sessionTag:'teste-muse.2',storagePrefix:'otthi-teste-muse:',firebaseRoot:'otthosWorld',rooms:[{id:'teste-muse',capacity:10}]},
   OTTHOS_FIREBASE_CONFIG:{enabled:true,apiKey:'x',authDomain:'x',databaseURL:'https://example.firebaseio.com',projectId:'x',appId:'x'},
   addEventListener(){},dispatchEvent(){return true}
 };

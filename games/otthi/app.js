@@ -8,7 +8,7 @@
   function regionalRouteVisible(){
     return false;
   }
-  const OTTHI_GAME_WEB_BUILD = '705.28.53-teste-muse.9';
+  const OTTHI_GAME_WEB_BUILD = '705.28.53-teste-muse.10';
   window.OTTHI_GAME_VERSION = 705;
   window.OTTHI_GAME_BUILD = OTTHI_GAME_WEB_BUILD;
   const OTTHI_INDEX_BUILD = document.documentElement?.dataset?.otthiBuild || '';
@@ -4537,7 +4537,7 @@
     for(const bus of world.buses||[])cullVehicleGroup(bus?.group,player.transit?.mode==='bus'&&player.transit?.busId===bus?.id,!!currentHouse);
     for(const list of [world.policeCars,world.fireTrucks,world.ambulances])
       for(const v of list||[])cullVehicleGroup(v?.group,!!v?.occupied||(player.vehicle&&player.car.id===v?.id),!!currentHouse&&!v?.occupied);
-    for(const air of world.airTraffic||[]){if(!air?.group)continue;const show=distance(air.group.position.x,air.group.position.z)<=(qualityTier()==='low'?240:qualityTier()==='balanced'?380:Infinity);air.group.visible=show;if(show)trafficVisible++;else trafficHidden++;}
+    for(const air of world.airTraffic||[]){if(!air?.group)continue;const show=distance(air.group.position.x,air.group.position.z)<=(qualityTier()==='low'?180:qualityTier()==='balanced'?300:Infinity);air.group.visible=show;if(show)trafficVisible++;else trafficHidden++;}
     perf.trafficVisible=trafficVisible;perf.trafficHidden=trafficHidden;
     perf.dynamicVisible=visible;perf.dynamicHidden=hidden;return{visible,hidden,ranges};
   }
@@ -4987,6 +4987,117 @@
     perf.staticMergeMeshes=staticMerge.meshes;
     perf.staticMergeTriangles=staticMerge.triangles;
   }
+  // Zonas/streaming (.10, primeiro incremento): a cena não é agrupada por
+  // bairro — são 2.406 filhos diretos do worldGroup, vários mega-grupos na
+  // origem (RIO_PRETO_CENTRO 1.802 objetos, FARM 1.001, OTTOVIAS 859) e
+  // 28,4 mil objetos no total. Medido na .9 (Central, low): 1.047 meshes
+  // visíveis além de 175m somando 139k tri no censo, porque escapam do
+  // culling estático (nome dinâmico, raio>60, casa, instanciado). A zona
+  // aqui é subárvore estática com bbox próprio (raio<=75m, >=6 objetos),
+  // em qualquer profundidade: longe do foco ela dorme inteira (visible=
+  // false na raiz poda travessia de matrizes e desenho dos filhos), perto
+  // acorda com histerese. Subárvore com qualquer raiz dinâmica/gerenciada
+  // (veículo, NPC, ônibus, casa, rota, waypoint, missão visual) nunca é
+  // candidata — desce pros filhos. Colisão/GPS/mapa são dados separados.
+  const zoneSleep={roots:[],registeredAt:0,active:false};
+  function registerZoneSleepRoots(){
+    if(!worldGroup)return;
+    const started=performance.now();
+    for(const rec of zoneSleep.roots)if(rec.obj.userData.otthiZoneSleeping){rec.obj.visible=true;rec.obj.userData.otthiZoneSleeping=false;}
+    const excluded=new Set();
+    const addRoot=root=>{if(root)excluded.add(root);};
+    addRoot(playerGroup);addRoot(vehicleVisual);addRoot(toolVisual);addRoot(avatarLayer);
+    addRoot(world.routeGuide);addRoot(world.waypointMarker);addRoot(world.boat?.group);
+    for(const list of [world.npcs,world.enemies,world.animals,world.vehicles,world.buses,world.policeCars,world.fireTrucks,world.ambulances,world.campfires,world.clouds,world.airTraffic])
+      for(const item of list||[])addRoot(item?.group||item?.mesh||item);
+    for(const ghost of world.ghosts?.values?.()||[])addRoot(ghost);
+    for(const house of world.houses||[]){addRoot(house.front);addRoot(house.roof);for(const item of house.interiorObjects||[])addRoot(item);}
+    for(const item of [...(world.resources||[]),...(world.crystals||[]),...(world.raceCoins||[]),...(world.challengeTokens||[]),...(world.fireballs||[]),...(world.waterSurfaces||[]),...(world.navigationSigns||[])])
+      addRoot(item?.mesh||item?.group||item);
+    const criticalSet=new Set(world.criticalSurfaces||[]);
+    const info=new WeakMap(),candidates=[];
+    const stack=[[worldGroup,false]];
+    while(stack.length){
+      const [node,expanded]=stack.pop();
+      if(!expanded){stack.push([node,true]);for(const child of node.children||[])stack.push([child,false]);continue;}
+      let objects=1,meshes=0,triangles=0,minX=Infinity,maxX=-Infinity,minZ=Infinity,maxZ=-Infinity;
+      let bad=node!==worldGroup&&(excluded.has(node)||criticalSet.has(node)||node.isSkinnedMesh||node.isInstancedMesh||node.isSprite
+        ||node.userData?.alwaysVisible===true||node.userData?.otthiStaticCell||Number(node.renderOrder||0)>=900);
+      if(node.isMesh){
+        meshes=1;
+        const geo=node.geometry;
+        triangles=geo?(geo.index?geo.index.count:geo.attributes.position.count)/3:0;
+        if(geo&&!geo.boundingSphere){try{geo.computeBoundingSphere();}catch(_){bad=true;}}
+        if(geo?.boundingSphere){
+          distanceCullPosition.copy(geo.boundingSphere.center).applyMatrix4(node.matrixWorld);
+          distanceCullScale.setFromMatrixScale(node.matrixWorld);
+          const r=geo.boundingSphere.radius*Math.max(Math.abs(distanceCullScale.x)||1,Math.abs(distanceCullScale.z)||1);
+          minX=distanceCullPosition.x-r;maxX=distanceCullPosition.x+r;minZ=distanceCullPosition.z-r;maxZ=distanceCullPosition.z+r;
+        }else bad=true;
+      }
+      for(const child of node.children||[]){
+        const ci=info.get(child);if(!ci)continue;
+        objects+=ci.objects;meshes+=ci.meshes;triangles+=ci.triangles;bad=bad||ci.bad;
+        if(ci.minX<minX)minX=ci.minX;if(ci.maxX>maxX)maxX=ci.maxX;if(ci.minZ<minZ)minZ=ci.minZ;if(ci.maxZ>maxZ)maxZ=ci.maxZ;
+      }
+      const rec={objects,meshes,triangles,bad,minX,maxX,minZ,maxZ};
+      info.set(node,rec);
+      if(node===worldGroup||bad||!Number.isFinite(minX))continue;
+      const radius=Math.hypot(maxX-minX,maxZ-minZ)/2;
+      const groupOk=!node.isMesh&&objects>=4&&meshes>=2&&radius<=95;
+      const meshOk=node.isMesh&&triangles>=1500&&radius<=90;
+      if(groupOk||meshOk)candidates.push({obj:node,x:(minX+maxX)/2,z:(minZ+maxZ)/2,r:radius,objects,meshes,triangles:Math.round(triangles)});
+    }
+    // Só a candidata mais alta de cada ramo: quem tem ancestral candidata
+    // já dorme junto com ela.
+    const candidateSet=new Set(candidates.map(c=>c.obj));
+    zoneSleep.roots=candidates.filter(c=>{let n=c.obj.parent;while(n&&n!==worldGroup){if(candidateSet.has(n))return false;n=n.parent;}return true;});
+    zoneSleep.registeredAt=performance.now();
+    perf.zoneRoots=zoneSleep.roots.length;
+    perf.zoneRootObjects=zoneSleep.roots.reduce((s,c)=>s+c.objects,0);
+    perf.zoneRegisterMs=Math.round(performance.now()-started);
+  }
+  function updateZoneSleep(){
+    if(performance.now()-zoneSleep.registeredAt>12000)registerZoneSleepRoots();
+    const tier=qualityTier();
+    const range=!perf.mobile||worldFlightHorizon()?Infinity:tier==='low'?150:tier==='balanced'?230:Infinity;
+    if(!Number.isFinite(range)){
+      if(zoneSleep.active){for(const rec of zoneSleep.roots)if(rec.obj.userData.otthiZoneSleeping){rec.obj.visible=true;rec.obj.userData.otthiZoneSleeping=false;}
+        for(const house of world.houses||[])for(const part of [house?.front,house?.roof,house?.exteriorGroup])if(part?.userData.otthiZoneSleeping){part.visible=true;part.userData.otthiZoneSleeping=false;}
+        zoneSleep.active=false;perf.zoneSleeping=0;perf.zoneSleepObjects=0;perf.zoneHouseSleeping=0;}
+      return;
+    }
+    zoneSleep.active=true;
+    const focus=typeof otGamesFocus==='function'?otGamesFocus():player;
+    // Casca de casa (front/roof/exterior) é excluída do culling estático e
+    // ficava visível no mapa inteiro: medido na .9, ~832 meshes voxel de
+    // casas além de 175m. Longe ela dorme; a casa atual nunca é tocada
+    // (enterHouse/exitHouse mandam na visibilidade dela).
+    let houseSleeping=0;
+    for(const house of world.houses||[]){
+      if(!house||currentHouse===house)continue;
+      const d=Math.hypot(focus.x-house.x,focus.z-house.z);
+      for(const part of [house.front,house.roof,house.exteriorGroup]){
+        if(!part)continue;
+        const margin=part.userData.otthiZoneSleeping?0:24;
+        const show=d-14<=range+margin;
+        if(show&&part.userData.otthiZoneSleeping){part.visible=true;part.userData.otthiZoneSleeping=false;}
+        else if(!show&&!part.userData.otthiZoneSleeping&&part.visible){part.visible=false;part.userData.otthiZoneSleeping=true;}
+        if(part.userData.otthiZoneSleeping)houseSleeping++;
+      }
+    }
+    perf.zoneHouseSleeping=houseSleeping;
+    let sleeping=0,sleepObjects=0;
+    for(const rec of zoneSleep.roots){
+      const d=Math.hypot(focus.x-rec.x,focus.z-rec.z);
+      const margin=rec.obj.userData.otthiZoneSleeping?0:24;
+      const show=d-rec.r<=range+margin;
+      if(show&&rec.obj.userData.otthiZoneSleeping){rec.obj.visible=true;rec.obj.userData.otthiZoneSleeping=false;}
+      else if(!show&&!rec.obj.userData.otthiZoneSleeping){rec.obj.visible=false;rec.obj.userData.otthiZoneSleeping=true;}
+      if(!show){sleeping++;sleepObjects+=rec.objects;}
+    }
+    perf.zoneSleeping=sleeping;perf.zoneSleepObjects=sleepObjects;
+  }
   function updateVisualLOD(){
     // Objetos criados depois do freeze inicial (expansão do mundo, catálogo)
     // nunca entravam no culling estático: re-registra a cada 12s.
@@ -4999,6 +5110,7 @@
     updateManagedOutlineVisibility();
     updateCriticalSurfaceDistanceVisibility();
     updateDynamicEntityVisibility();
+    updateZoneSleep();
     if(typeof updateParkedVehicleVisibility==='function')updateParkedVehicleVisibility();
     const signRange=qualityTier()==='low'?24:qualityTier()==='high'?58:42;
     for(const sign of world.navigationSigns||[]){
@@ -5013,12 +5125,12 @@
   function activeVehicleCount(){return world.vehicles.filter(v=>v?.group?.visible!==false).length+world.buses.filter(v=>v?.group?.visible!==false).length+world.policeCars.filter(v=>v?.group?.visible!==false).length+world.fireTrucks.filter(v=>v?.group?.visible!==false).length+world.ambulances.filter(v=>v?.group?.visible!==false).length;}
   function runtimeDiagnostics(){
     const mode=auditPlayerMode('diagnostics'),render=renderer?.info?.render||{},memory=renderer?.info?.memory||{};
-    return{version:APP_VERSION,running,paused,mode:mode.state,modeValid:mode.valid,modeConflicts:mode.conflicts,fps:+perf.fps.toFixed(1),frameMs:+(1000/Math.max(1,perf.fps)).toFixed(1),drawCalls:Number(render.calls||0),triangles:Number(render.triangles||0),geometries:Number(memory.geometries||0),textures:Number(memory.textures||0),npcs:world.npcs.length,vehicles:activeVehicleCount(),aiTicks:perf.aiTicks,trafficTicks:perf.trafficTicks,governor:performanceGovernorState(),culling:{enabled:perf.cullingEnabled,bypassed:perf.cullingBypassed,total:world.staticRenderObjects||0,criticalVisible:perf.criticalVisible,criticalHidden:perf.criticalHidden,dynamicVisible:perf.dynamicVisible,dynamicHidden:perf.dynamicHidden,staticRegistered:perf.staticCullRegistered||0,staticCulled:perf.staticCulled||0,trafficVisible:perf.trafficVisible||0,trafficHidden:perf.trafficHidden||0,matrixFrozen:perf.matrixFrozen||0,matrixFrozenGroups:perf.matrixFrozenGroups||0,vehicleDetailHidden:perf.vehicleDetailHidden||0,vehicleDetailShown:perf.vehicleDetailShown||0,vehicleLiteShown:perf.vehicleLiteShown||0,vehicleLiteTriangles:perf.vehicleLiteTriangles||0,lowGpuSplitCells:perf.lowGpuSplitCells||0,lowGpuSplitTriangles:perf.lowGpuSplitTriangles||0,staticMergeCells:perf.staticMergeCells||0,staticMergeMeshes:perf.staticMergeMeshes||0,staticMergeTriangles:perf.staticMergeTriangles||0},visual:visualFoundationDiagnostics(),avatar:avatarFoundationDiagnostics(),pwaInstalled:pwaInstalled(),online:navigator.onLine,browser:navigator.userAgent,save:{version:state.version,lastSaved:Number(state.lastSaved||0),database:window.OTTHOS_DB?.name||'',schema:window.OTTHOS_DB?.schema||0},multiplayer:window.OTTHOS_RTDB?.status?.()||{configured:false,connected:false}};
+    return{version:APP_VERSION,running,paused,mode:mode.state,modeValid:mode.valid,modeConflicts:mode.conflicts,fps:+perf.fps.toFixed(1),frameMs:+(1000/Math.max(1,perf.fps)).toFixed(1),drawCalls:Number(render.calls||0),triangles:Number(render.triangles||0),geometries:Number(memory.geometries||0),textures:Number(memory.textures||0),npcs:world.npcs.length,vehicles:activeVehicleCount(),aiTicks:perf.aiTicks,trafficTicks:perf.trafficTicks,governor:performanceGovernorState(),culling:{enabled:perf.cullingEnabled,bypassed:perf.cullingBypassed,total:world.staticRenderObjects||0,criticalVisible:perf.criticalVisible,criticalHidden:perf.criticalHidden,dynamicVisible:perf.dynamicVisible,dynamicHidden:perf.dynamicHidden,staticRegistered:perf.staticCullRegistered||0,staticCulled:perf.staticCulled||0,trafficVisible:perf.trafficVisible||0,trafficHidden:perf.trafficHidden||0,matrixFrozen:perf.matrixFrozen||0,matrixFrozenGroups:perf.matrixFrozenGroups||0,vehicleDetailHidden:perf.vehicleDetailHidden||0,vehicleDetailShown:perf.vehicleDetailShown||0,vehicleLiteShown:perf.vehicleLiteShown||0,vehicleLiteTriangles:perf.vehicleLiteTriangles||0,lowGpuSplitCells:perf.lowGpuSplitCells||0,lowGpuSplitTriangles:perf.lowGpuSplitTriangles||0,staticMergeCells:perf.staticMergeCells||0,staticMergeMeshes:perf.staticMergeMeshes||0,staticMergeTriangles:perf.staticMergeTriangles||0,zoneRoots:perf.zoneRoots||0,zoneRootObjects:perf.zoneRootObjects||0,zoneSleeping:perf.zoneSleeping||0,zoneSleepObjects:perf.zoneSleepObjects||0,zoneRegisterMs:perf.zoneRegisterMs||0,zoneHouseSleeping:perf.zoneHouseSleeping||0},visual:visualFoundationDiagnostics(),avatar:avatarFoundationDiagnostics(),pwaInstalled:pwaInstalled(),online:navigator.onLine,browser:navigator.userAgent,save:{version:state.version,lastSaved:Number(state.lastSaved||0),database:window.OTTHOS_DB?.name||'',schema:window.OTTHOS_DB?.schema||0},multiplayer:window.OTTHOS_RTDB?.status?.()||{configured:false,connected:false}};
   }
   function ensureTechnicalPanel(){
     if(technicalPanel)return technicalPanel;const style=document.createElement('style');style.id='otthosTechnicalPanelStyle';style.textContent='.otthos-tech-panel{position:fixed;z-index:100000;right:max(8px,env(safe-area-inset-right));top:max(8px,env(safe-area-inset-top));width:min(330px,calc(100vw - 16px));max-height:calc(100vh - 16px);overflow:auto;padding:12px;border:1px solid rgba(116,220,255,.65);border-radius:14px;background:rgba(4,13,25,.94);color:#eaf8ff;font:700 12px/1.45 ui-monospace,SFMono-Regular,Consolas,monospace;box-shadow:0 16px 45px rgba(0,0,0,.45);backdrop-filter:blur(10px)}.otthos-tech-panel[hidden]{display:none!important}.otthos-tech-panel header{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px}.otthos-tech-panel h2{font:900 14px/1.2 system-ui,sans-serif;margin:0}.otthos-tech-panel button{border:0;border-radius:8px;background:#dff7ff;color:#082032;padding:5px 9px;font-weight:900}.otthos-tech-panel pre{white-space:pre-wrap;word-break:break-word;margin:0;color:#c9edff}';document.head.appendChild(style);technicalPanel=document.createElement('aside');technicalPanel.className='otthos-tech-panel';technicalPanel.hidden=true;technicalPanel.setAttribute('aria-label','Painel técnico OTTHOS');technicalPanel.innerHTML='<header><h2>OTTHI • diagnóstico V702</h2><button type="button" data-tech-close>Fechar</button></header><pre data-tech-data></pre>';document.body.appendChild(technicalPanel);technicalPanel.querySelector('[data-tech-close]').onclick=()=>toggleTechnicalPanel(false);return technicalPanel;
   }
-  function refreshTechnicalPanel(){if(!technicalPanelVisible)return;const panel=ensureTechnicalPanel(),d=runtimeDiagnostics(),mp=typeof multiplayerV2Diagnostics==='function'?multiplayerV2Diagnostics():null;panel.querySelector('[data-tech-data]').textContent=[`FPS: ${d.fps} • frame: ${d.frameMs} ms`,`Draw calls: ${d.drawCalls} • triângulos: ${d.triangles}`,`Geometrias: ${d.geometries} • texturas: ${d.textures}`,`Materiais cache: ${d.visual.materials.immutable} • acertos: ${d.visual.materials.hits}`,`LOD: ${d.visual.lod.registered} • perto: ${d.visual.lod.near} • longe: ${d.visual.lod.far}`,`Contornos: ${d.visual.outlines.visible} visíveis • ${d.visual.outlines.hidden} distantes`,`NPCs: ${d.npcs} • veículos ativos: ${d.vehicles}`,`IA: ${d.aiTicks} ticks • trânsito: ${d.trafficTicks} ticks`,`Culling: ${d.culling.enabled} ativo • ${d.culling.bypassed} protegido • superfícies ${d.culling.criticalVisible}/${d.culling.criticalHidden} • dinâmicos ${d.culling.dynamicVisible}/${d.culling.dynamicHidden} • estáticos ${d.culling.staticRegistered} reg/${d.culling.staticCulled} ocultos • tráfego ${d.culling.trafficVisible} vis/${d.culling.trafficHidden} ocultos • GPU low ${d.culling.lowGpuSplitCells} células/${d.culling.lowGpuSplitTriangles} tri divididos • veículo leve ${d.culling.vehicleLiteShown} (${d.culling.vehicleLiteTriangles} tri) • merge cenário ${d.culling.staticMergeCells} células/${d.culling.staticMergeMeshes} meshes`,`Avatar: schema V${d.avatar.stateVersion} • fallback ${d.avatar.fallbackActive?'ativo':'inativo'}`,`Modo: ${d.mode}${d.modeValid?'':' • CONFLITO '+d.modeConflicts.join(', ')}`,`Qualidade: ${qualityTier()} • DPR: ${renderer?.getPixelRatio?.().toFixed?.(2)||0}`,`Governor: escala ${d.governor.renderScale} • pressão ${d.governor.pressure}% • RAF ${d.governor.rafHz} Hz • sim ${d.governor.simulationHz} Hz`,`PWA instalada: ${d.pwaInstalled?'sim':'não'} • online: ${d.online?'sim':'não'}`,`Save: schema ${d.save.schema||'n/d'} • V${d.save.version}`,`Multiplayer: ${d.multiplayer.connected?'conectado':d.multiplayer.configured?'configurado/offline':'não configurado'}`,mp?`MP Core V2: protocolo ${mp.protocol} • peers ${mp.motionPeers} • buffer ${mp.bufferAvg.toFixed(1)}/${mp.bufferMax}`:'MP Core V2: indisponível',mp?`Rede V2: snapshot ${mp.snapshotMs} ms • jitter ${mp.jitterMs} ms • extrapolações ${mp.extrapolated} • correções ${mp.corrections}`:'',mp?`Autoridade: ${mp.isAuthority?'este aparelho':mp.authority||'aguardando'} • esporte ${mp.sport||'nenhum'} • host ${mp.sportHost||'-'}`:'',mp?`Dados estimados V2: ↑ ${(mp.bytesUp/1024).toFixed(1)} KB • ↓ ${(mp.bytesDown/1024).toFixed(1)} KB • writes ${mp.writes}`:'',`Navegador: ${navigator.userAgent}`].filter(Boolean).join('\n');}
+  function refreshTechnicalPanel(){if(!technicalPanelVisible)return;const panel=ensureTechnicalPanel(),d=runtimeDiagnostics(),mp=typeof multiplayerV2Diagnostics==='function'?multiplayerV2Diagnostics():null;panel.querySelector('[data-tech-data]').textContent=[`FPS: ${d.fps} • frame: ${d.frameMs} ms`,`Draw calls: ${d.drawCalls} • triângulos: ${d.triangles}`,`Geometrias: ${d.geometries} • texturas: ${d.textures}`,`Materiais cache: ${d.visual.materials.immutable} • acertos: ${d.visual.materials.hits}`,`LOD: ${d.visual.lod.registered} • perto: ${d.visual.lod.near} • longe: ${d.visual.lod.far}`,`Contornos: ${d.visual.outlines.visible} visíveis • ${d.visual.outlines.hidden} distantes`,`NPCs: ${d.npcs} • veículos ativos: ${d.vehicles}`,`IA: ${d.aiTicks} ticks • trânsito: ${d.trafficTicks} ticks`,`Culling: ${d.culling.enabled} ativo • ${d.culling.bypassed} protegido • superfícies ${d.culling.criticalVisible}/${d.culling.criticalHidden} • dinâmicos ${d.culling.dynamicVisible}/${d.culling.dynamicHidden} • estáticos ${d.culling.staticRegistered} reg/${d.culling.staticCulled} ocultos • tráfego ${d.culling.trafficVisible} vis/${d.culling.trafficHidden} ocultos • GPU low ${d.culling.lowGpuSplitCells} células/${d.culling.lowGpuSplitTriangles} tri divididos • veículo leve ${d.culling.vehicleLiteShown} (${d.culling.vehicleLiteTriangles} tri) • merge cenário ${d.culling.staticMergeCells} células/${d.culling.staticMergeMeshes} meshes • zonas ${d.culling.zoneSleeping}/${d.culling.zoneRoots} dormindo (${d.culling.zoneSleepObjects} objetos)`,`Avatar: schema V${d.avatar.stateVersion} • fallback ${d.avatar.fallbackActive?'ativo':'inativo'}`,`Modo: ${d.mode}${d.modeValid?'':' • CONFLITO '+d.modeConflicts.join(', ')}`,`Qualidade: ${qualityTier()} • DPR: ${renderer?.getPixelRatio?.().toFixed?.(2)||0}`,`Governor: escala ${d.governor.renderScale} • pressão ${d.governor.pressure}% • RAF ${d.governor.rafHz} Hz • sim ${d.governor.simulationHz} Hz`,`PWA instalada: ${d.pwaInstalled?'sim':'não'} • online: ${d.online?'sim':'não'}`,`Save: schema ${d.save.schema||'n/d'} • V${d.save.version}`,`Multiplayer: ${d.multiplayer.connected?'conectado':d.multiplayer.configured?'configurado/offline':'não configurado'}`,mp?`MP Core V2: protocolo ${mp.protocol} • peers ${mp.motionPeers} • buffer ${mp.bufferAvg.toFixed(1)}/${mp.bufferMax}`:'MP Core V2: indisponível',mp?`Rede V2: snapshot ${mp.snapshotMs} ms • jitter ${mp.jitterMs} ms • extrapolações ${mp.extrapolated} • correções ${mp.corrections}`:'',mp?`Autoridade: ${mp.isAuthority?'este aparelho':mp.authority||'aguardando'} • esporte ${mp.sport||'nenhum'} • host ${mp.sportHost||'-'}`:'',mp?`Dados estimados V2: ↑ ${(mp.bytesUp/1024).toFixed(1)} KB • ↓ ${(mp.bytesDown/1024).toFixed(1)} KB • writes ${mp.writes}`:'',`Navegador: ${navigator.userAgent}`].filter(Boolean).join('\n');}
   function toggleTechnicalPanel(force){technicalPanelVisible=typeof force==='boolean'?force:!technicalPanelVisible;const panel=ensureTechnicalPanel();panel.hidden=!technicalPanelVisible;if(technicalPanelVisible)refreshTechnicalPanel();}
   function initTechnicalPanel(){
     window.addEventListener('keydown',event=>{if(event.code==='F3'){event.preventDefault();toggleTechnicalPanel();}});
@@ -11421,7 +11533,28 @@
       gpu.criticalTotal=(world.criticalSurfaces||[]).length;gpu.ocean=(world.criticalSurfaces||[]).filter(m=>m.name==='COSTA_VERDE_OCEAN').map(m=>({visible:m.visible,culled:!!m.userData.otthiDistanceCulled,parent:!!m.parent}));
       gpu.programs=renderer?.info?.programs?.length||0;
       gpu.canvas=renderer?.domElement?{w:renderer.domElement.width,h:renderer.domElement.height}:null;
-      return{objects,meshes,visibleMeshes,triangles:Math.round(triangles),visibleLines:lines,farMeshes,farTriangles:Math.round(farTriangles),gpu,
+      const zones=(()=>{const bands=[[0,60],[60,115],[115,175],[175,300],[300,1e9]].map(([lo,hi])=>({lo,hi:hi>1e8?null:hi,visibleMeshes:0,triangles:0,objects:0}));
+        const bandOf=d=>bands.find(b=>d>=b.lo&&(b.hi===null||d<b.hi))||bands[bands.length-1];
+        const roots=[];
+        for(const child of worldGroup?.children||[]){let objs=0,visMeshes=0,tris=0;const walkRoot=(o,vis)=>{objs++;const v=vis&&o.visible!==false;const e=o.matrixWorld?.elements||[],d=Math.hypot((e[12]||0)-player.x,(e[14]||0)-player.z);bandOf(d).objects++;
+          if(o.isMesh&&v){visMeshes++;const g=o.geometry,tri=g?(g.index?g.index.count:g.attributes.position.count)/3:0;tris+=tri;const b=bandOf(d);b.visibleMeshes++;b.triangles+=tri;}
+          for(const c of o.children||[])walkRoot(c,v);};
+          walkRoot(child,true);const e=child.matrixWorld?.elements||[];
+          roots.push({name:child.name||child.type,objects:objs,visibleMeshes:visMeshes,triangles:Math.round(tris),visible:child.visible!==false,dist:Math.round(Math.hypot((e[12]||0)-player.x,(e[14]||0)-player.z))});}
+        for(const b of bands)b.triangles=Math.round(b.triangles);
+        const farWhy={};const dynName=/npc|vehicle|carro|bus|onibus|metro|trem|train|boat|barco|plane|aviao|heli|balloon|balao|cable|teleferico|ferris|animal|enemy|inimigo|ghost|player|cloud|nuvem|water|agua|route|rota|waypoint|campfire|fogueira|police|policia|ambulance|ambulancia|kart|sport|family|familia|actor|traffic|transito|fireball|sky|ceu|sun|sol/i;
+        const walkWhy=(o,vis,anc)=>{const v=vis&&o.visible!==false;const named=o.name&&!['Group','Mesh','Scene'].includes(o.name)?o.name:anc;
+          if(o.isMesh&&v){const e=o.matrixWorld?.elements||[],d=Math.hypot((e[12]||0)-player.x,(e[14]||0)-player.z);
+            if(d>175){const g=o.geometry,tri=g?(g.index?g.index.count:g.attributes.position.count)/3:0;
+              const why=o.isInstancedMesh?'instanced':o.isSkinnedMesh?'skinned':o.userData?.otthiStaticCell?'split/merge-cell':o.userData?.houseId?'houseId':Number(o.renderOrder||0)>=900?'overlay':!o.frustumCulled?'no-frustum-cull':(g?.boundingSphere?.radius||0)>60?'radius>60':dynName.test(named||'')?'dynamic-name':'other';
+              const rec=farWhy[why]||{meshes:0,triangles:0,examples:{}};rec.meshes++;rec.triangles+=tri;const pk=named||o.type;rec.examples[pk]=(rec.examples[pk]||0)+1;farWhy[why]=rec;}}
+          for(const c of o.children||[])walkWhy(c,v,named);};
+        if(worldGroup)walkWhy(worldGroup,true,'');
+        for(const rec of Object.values(farWhy)){rec.triangles=Math.round(rec.triangles);rec.examples=Object.entries(rec.examples).sort((a,b)=>b[1]-a[1]).slice(0,6);}
+        return{bands,farWhy,worldChildren:roots.length,
+          farRoots:roots.filter(r=>r.dist>175).length,farRootObjects:roots.filter(r=>r.dist>175).reduce((s,r)=>s+r.objects,0),
+          topRoots:roots.sort((a,b)=>b.objects-a.objects).slice(0,20)};})();
+      return{objects,meshes,visibleMeshes,triangles:Math.round(triangles),visibleLines:lines,farMeshes,farTriangles:Math.round(farTriangles),gpu,zones,
         topGroups:[...groups.entries()].sort((a,b)=>b[1].triangles-a[1].triangles).slice(0,25).map(([name,r])=>({name,meshes:r.meshes,triangles:Math.round(r.triangles)}))};},
     sceneStability:()=>({critical:world.criticalSurfaces.length,hiddenCritical:world.criticalSurfaces.filter(m=>m&&!m.visible).length,frustumCulledCritical:world.criticalSurfaces.filter(m=>m?.frustumCulled).length,staticRenderObjects:world.staticRenderObjects||0,frustumEnabledStatic:(()=>{let n=0;worldGroup?.traverse?.(o=>{if((o.isMesh||o.isLine||o.isSprite)&&o.frustumCulled)n++;});return n;})(),mobile:perf.mobile,shadows:!!renderer?.shadowMap?.enabled}),
     mobileLayout:()=>({portrait:document.body.classList.contains('ui-portrait'),landscape:document.body.classList.contains('ui-landscape'),tiny:document.body.classList.contains('ui-tiny'),skillsOpen:!!state.ui.skillsOpen,quickOpen:!!state.ui.quickOpen}),
