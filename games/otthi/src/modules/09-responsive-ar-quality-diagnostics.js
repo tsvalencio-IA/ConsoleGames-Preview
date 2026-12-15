@@ -335,9 +335,33 @@
     const flightRange=worldFlightHorizon(),range=flightRange||performanceDistanceRanges().critical,visited=new Set();let visible=0,hidden=0;
     for(const mesh of world.criticalSurfaces||[]){
       if(!mesh?.parent)continue;
+      if(mesh.userData?.otthiSplitCells){mesh.visible=false;hidden++;continue;}
       if(mesh.userData?.alwaysVisible===true||Number(mesh.renderOrder||0)>=900){mesh.visible=true;visible++;continue;}
       let radius=0;
       try{if(mesh.geometry&&!mesh.geometry.boundingSphere)mesh.geometry.computeBoundingSphere();radius=Number(mesh.geometry?.boundingSphere?.radius||0);const matrix=visualWorldMatrix(mesh,visited);distanceCullPosition.copy(mesh.geometry?.boundingSphere?.center||distanceCullPosition.set(0,0,0)).applyMatrix4(matrix);distanceCullScale.setFromMatrixScale(matrix);radius*=Math.max(Math.abs(distanceCullScale.x)||1,Math.abs(distanceCullScale.y)||1,Math.abs(distanceCullScale.z)||1);}catch{mesh.visible=true;visible++;continue;}
+      // Superfície gigante (oceano 28,7k tri, praia): distância pelo ponto
+      // mais próximo da caixa, não centro-raio — centro-raio nunca escondia
+      // o oceano, desenhado todo frame mesmo do Central. Alcance = fog/far,
+      // pra não pipocar antes de ser visível.
+      if(radius>170&&mesh.geometry){
+        try{
+          if(!mesh.geometry.boundingBox)mesh.geometry.computeBoundingBox();
+          const bb=mesh.geometry.boundingBox,matrix=visualWorldMatrix(mesh,visited);
+          let minX=Infinity,maxX=-Infinity,minZ=Infinity,maxZ=-Infinity;
+          for(const cx of[bb.min.x,bb.max.x])for(const cz of[bb.min.z,bb.max.z]){
+            distanceCullPosition.set(cx,0,cz).applyMatrix4(matrix);
+            minX=Math.min(minX,distanceCullPosition.x);maxX=Math.max(maxX,distanceCullPosition.x);
+            minZ=Math.min(minZ,distanceCullPosition.z);maxZ=Math.max(maxZ,distanceCullPosition.z);
+          }
+          const dx=Math.max(minX-focus.x,0,focus.x-maxX),dz=Math.max(minZ-focus.z,0,focus.z-maxZ);
+          const tierReach=qualityTier()==='low'?300:qualityTier()==='balanced'?450:520;
+          const reach=flightRange||Math.max(range,tierReach);
+          const showGiant=Math.hypot(dx,dz)<=reach+(mesh.userData.otthiDistanceCulled?0:24);
+          mesh.visible=showGiant;mesh.frustumCulled=false;mesh.userData.otthiDistanceCulled=!showGiant;
+          if(showGiant)visible++;else hidden++;
+          continue;
+        }catch{mesh.visible=true;visible++;continue;}
+      }
       const d=Math.hypot(focus.x-distanceCullPosition.x,focus.z-distanceCullPosition.z),margin=mesh.userData.otthiDistanceCulled?0:Math.max(12,range*.15),show=!Number.isFinite(d)||!Number.isFinite(radius)||d<=range+Math.max(1,radius)+margin;
       mesh.visible=show;mesh.frustumCulled=!!flightRange&&mesh.isMesh&&!mesh.isInstancedMesh&&!mesh.isSkinnedMesh&&Number.isFinite(radius)&&radius<=170;mesh.userData.otthiDistanceCulled=!show;if(show)visible++;else hidden++;
     }
@@ -365,10 +389,85 @@
     for(const bus of world.buses||[])cullVehicleGroup(bus?.group,player.transit?.mode==='bus'&&player.transit?.busId===bus?.id,!!currentHouse);
     for(const list of [world.policeCars,world.fireTrucks,world.ambulances])
       for(const v of list||[])cullVehicleGroup(v?.group,!!v?.occupied||(player.vehicle&&player.car.id===v?.id),!!currentHouse&&!v?.occupied);
+    for(const air of world.airTraffic||[]){if(!air?.group)continue;const show=distance(air.group.position.x,air.group.position.z)<=(qualityTier()==='low'?240:qualityTier()==='balanced'?380:Infinity);air.group.visible=show;if(show)trafficVisible++;else trafficHidden++;}
     perf.trafficVisible=trafficVisible;perf.trafficHidden=trafficHidden;
     perf.dynamicVisible=visible;perf.dynamicHidden=hidden;return{visible,hidden,ranges};
   }
+  // Camada GPU do econômico. Medido: canvas já nasce 90x201 (DPR 0,22 no
+  // piso do governor), então fragmento não é o gargalo — é vértice de
+  // superfícies fundidas do mapa inteiro (oceano 28,7k tri, redes viárias,
+  // grama) desenhadas todo frame com frustumCulled=false. Lambert foi
+  // testado e piorou no headless (5,8 -> 3,5 rAF): fora.
+  // Aqui: descoberta de superfícies críticas tardias (oceano/praia nascem
+  // depois do freeze) e divisão das gigantes opacas em células de 128m
+  // com frustum culling — mesmo material/renderOrder, sem costura porque
+  // cada triângulo inteiro cai numa célula só.
+  const lowGpu={lastPass:0,criticalKnown:new Set(),splitCells:0,splitTriangles:0};
+  function splitGiantSurfaceCells(mesh){
+    const geo=mesh.geometry;
+    if(!geo?.attributes?.position||mesh.userData.otthiSplitCells)return false;
+    if(mesh.position.lengthSq()>0||mesh.rotation.x||mesh.rotation.y||mesh.rotation.z||mesh.scale.x!==1||mesh.scale.y!==1||mesh.scale.z!==1)return false;
+    const material=Array.isArray(mesh.material)?null:mesh.material;
+    if(!material||material.transparent||Object.prototype.hasOwnProperty.call(material,'onBeforeCompile'))return false;
+    if(!geo.boundingSphere)geo.computeBoundingSphere();
+    const triCount=(geo.index?geo.index.count:geo.attributes.position.count)/3;
+    if(geo.boundingSphere.radius<=170||triCount<4000)return false;
+    const pos=geo.attributes.position,cellSize=128,cells=new Map();
+    const vertexIndex=i=>geo.index?geo.index.getX(i):i;
+    for(let t=0;t<triCount;t++){
+      let cx=0,cz=0;
+      for(let k=0;k<3;k++){const vi=vertexIndex(t*3+k);cx+=pos.getX(vi);cz+=pos.getZ(vi);}
+      const key=Math.floor(cx/3/cellSize)+'_'+Math.floor(cz/3/cellSize);
+      if(!cells.has(key))cells.set(key,[]);
+      cells.get(key).push(t);
+    }
+    if(cells.size<4)return false;
+    const attrNames=Object.keys(geo.attributes);
+    for(const [key,tris] of cells){
+      const cellGeo=new THREE.BufferGeometry();
+      for(const name of attrNames){
+        const attr=geo.attributes[name],itemSize=attr.itemSize,out=new Float32Array(tris.length*3*itemSize);
+        let o=0;
+        for(const t of tris)for(let k=0;k<3;k++){const vi=vertexIndex(t*3+k);for(let c=0;c<itemSize;c++)out[o++]=attr.array[vi*itemSize+c];}
+        cellGeo.setAttribute(name,new THREE.BufferAttribute(out,itemSize));
+      }
+      cellGeo.computeBoundingSphere();
+      const cell=new THREE.Mesh(cellGeo,material);
+      cell.name=mesh.name+'_CELL_'+key;
+      cell.frustumCulled=true;
+      cell.renderOrder=mesh.renderOrder;
+      cell.receiveShadow=mesh.receiveShadow;
+      cell.castShadow=false;
+      cell.userData.otthiSurfaceCell=true;
+      mesh.parent.add(cell);
+      lowGpu.splitCells++;
+    }
+    lowGpu.splitTriangles+=Math.round(triCount);
+    mesh.userData.otthiSplitCells=true;
+    mesh.visible=false;
+    return true;
+  }
+  function applyLowGpuMaterials(force=false){
+    if(!scene||!running)return;
+    const now=performance.now();
+    if(!force&&now-lowGpu.lastPass<4000)return;
+    lowGpu.lastPass=now;
+    const split=perf.mobile&&qualityTier()==='low';
+    const pendingSplit=[];
+    scene.traverse(obj=>{
+      if(obj.isMesh&&obj.userData?.criticalSurface===true){
+        if(!lowGpu.criticalKnown.has(obj)){
+          lowGpu.criticalKnown.add(obj);
+          if(!(world.criticalSurfaces||[]).includes(obj))world.criticalSurfaces.push(obj);
+        }
+        if(split&&!obj.userData.otthiSplitCells)pendingSplit.push(obj);
+      }
+    });
+    for(const mesh of pendingSplit)splitGiantSurfaceCells(mesh);
+    perf.lowGpuSplitCells=lowGpu.splitCells;perf.lowGpuSplitTriangles=lowGpu.splitTriangles;
+  }
   function lockStableSceneVisibility(){
+    applyLowGpuMaterials();
     updateCriticalSurfaceDistanceVisibility();updateDynamicEntityVisibility();
     updateManagedOutlineVisibility();
     const glowVisible=visualQualityProfile(qualityTier()).glows;for(const light of world.glows){if(light?.parent)light.visible=glowVisible;}
@@ -520,6 +619,7 @@
     // Objetos criados depois do freeze inicial (expansão do mundo, catálogo)
     // nunca entravam no culling estático: re-registra a cada 12s.
     if(performance.now()-(perf.staticCullRegisteredAt||0)>12000)registerStaticDistanceCullObjects();
+    applyLowGpuMaterials();
     updateStaticDistanceVisibility();
     updateVehicleDetailLOD();
     updateManagedVisualLODs(camera);
@@ -540,12 +640,12 @@
   function activeVehicleCount(){return world.vehicles.filter(v=>v?.group?.visible!==false).length+world.buses.filter(v=>v?.group?.visible!==false).length+world.policeCars.filter(v=>v?.group?.visible!==false).length+world.fireTrucks.filter(v=>v?.group?.visible!==false).length+world.ambulances.filter(v=>v?.group?.visible!==false).length;}
   function runtimeDiagnostics(){
     const mode=auditPlayerMode('diagnostics'),render=renderer?.info?.render||{},memory=renderer?.info?.memory||{};
-    return{version:APP_VERSION,running,paused,mode:mode.state,modeValid:mode.valid,modeConflicts:mode.conflicts,fps:+perf.fps.toFixed(1),frameMs:+(1000/Math.max(1,perf.fps)).toFixed(1),drawCalls:Number(render.calls||0),triangles:Number(render.triangles||0),geometries:Number(memory.geometries||0),textures:Number(memory.textures||0),npcs:world.npcs.length,vehicles:activeVehicleCount(),aiTicks:perf.aiTicks,trafficTicks:perf.trafficTicks,governor:performanceGovernorState(),culling:{enabled:perf.cullingEnabled,bypassed:perf.cullingBypassed,total:world.staticRenderObjects||0,criticalVisible:perf.criticalVisible,criticalHidden:perf.criticalHidden,dynamicVisible:perf.dynamicVisible,dynamicHidden:perf.dynamicHidden,staticRegistered:perf.staticCullRegistered||0,staticCulled:perf.staticCulled||0,trafficVisible:perf.trafficVisible||0,trafficHidden:perf.trafficHidden||0,matrixFrozen:perf.matrixFrozen||0,matrixFrozenGroups:perf.matrixFrozenGroups||0,vehicleDetailHidden:perf.vehicleDetailHidden||0,vehicleDetailShown:perf.vehicleDetailShown||0},visual:visualFoundationDiagnostics(),avatar:avatarFoundationDiagnostics(),pwaInstalled:pwaInstalled(),online:navigator.onLine,browser:navigator.userAgent,save:{version:state.version,lastSaved:Number(state.lastSaved||0),database:window.OTTHOS_DB?.name||'',schema:window.OTTHOS_DB?.schema||0},multiplayer:window.OTTHOS_RTDB?.status?.()||{configured:false,connected:false}};
+    return{version:APP_VERSION,running,paused,mode:mode.state,modeValid:mode.valid,modeConflicts:mode.conflicts,fps:+perf.fps.toFixed(1),frameMs:+(1000/Math.max(1,perf.fps)).toFixed(1),drawCalls:Number(render.calls||0),triangles:Number(render.triangles||0),geometries:Number(memory.geometries||0),textures:Number(memory.textures||0),npcs:world.npcs.length,vehicles:activeVehicleCount(),aiTicks:perf.aiTicks,trafficTicks:perf.trafficTicks,governor:performanceGovernorState(),culling:{enabled:perf.cullingEnabled,bypassed:perf.cullingBypassed,total:world.staticRenderObjects||0,criticalVisible:perf.criticalVisible,criticalHidden:perf.criticalHidden,dynamicVisible:perf.dynamicVisible,dynamicHidden:perf.dynamicHidden,staticRegistered:perf.staticCullRegistered||0,staticCulled:perf.staticCulled||0,trafficVisible:perf.trafficVisible||0,trafficHidden:perf.trafficHidden||0,matrixFrozen:perf.matrixFrozen||0,matrixFrozenGroups:perf.matrixFrozenGroups||0,vehicleDetailHidden:perf.vehicleDetailHidden||0,vehicleDetailShown:perf.vehicleDetailShown||0,lowGpuSplitCells:perf.lowGpuSplitCells||0,lowGpuSplitTriangles:perf.lowGpuSplitTriangles||0},visual:visualFoundationDiagnostics(),avatar:avatarFoundationDiagnostics(),pwaInstalled:pwaInstalled(),online:navigator.onLine,browser:navigator.userAgent,save:{version:state.version,lastSaved:Number(state.lastSaved||0),database:window.OTTHOS_DB?.name||'',schema:window.OTTHOS_DB?.schema||0},multiplayer:window.OTTHOS_RTDB?.status?.()||{configured:false,connected:false}};
   }
   function ensureTechnicalPanel(){
     if(technicalPanel)return technicalPanel;const style=document.createElement('style');style.id='otthosTechnicalPanelStyle';style.textContent='.otthos-tech-panel{position:fixed;z-index:100000;right:max(8px,env(safe-area-inset-right));top:max(8px,env(safe-area-inset-top));width:min(330px,calc(100vw - 16px));max-height:calc(100vh - 16px);overflow:auto;padding:12px;border:1px solid rgba(116,220,255,.65);border-radius:14px;background:rgba(4,13,25,.94);color:#eaf8ff;font:700 12px/1.45 ui-monospace,SFMono-Regular,Consolas,monospace;box-shadow:0 16px 45px rgba(0,0,0,.45);backdrop-filter:blur(10px)}.otthos-tech-panel[hidden]{display:none!important}.otthos-tech-panel header{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px}.otthos-tech-panel h2{font:900 14px/1.2 system-ui,sans-serif;margin:0}.otthos-tech-panel button{border:0;border-radius:8px;background:#dff7ff;color:#082032;padding:5px 9px;font-weight:900}.otthos-tech-panel pre{white-space:pre-wrap;word-break:break-word;margin:0;color:#c9edff}';document.head.appendChild(style);technicalPanel=document.createElement('aside');technicalPanel.className='otthos-tech-panel';technicalPanel.hidden=true;technicalPanel.setAttribute('aria-label','Painel técnico OTTHOS');technicalPanel.innerHTML='<header><h2>OTTHI • diagnóstico V702</h2><button type="button" data-tech-close>Fechar</button></header><pre data-tech-data></pre>';document.body.appendChild(technicalPanel);technicalPanel.querySelector('[data-tech-close]').onclick=()=>toggleTechnicalPanel(false);return technicalPanel;
   }
-  function refreshTechnicalPanel(){if(!technicalPanelVisible)return;const panel=ensureTechnicalPanel(),d=runtimeDiagnostics(),mp=typeof multiplayerV2Diagnostics==='function'?multiplayerV2Diagnostics():null;panel.querySelector('[data-tech-data]').textContent=[`FPS: ${d.fps} • frame: ${d.frameMs} ms`,`Draw calls: ${d.drawCalls} • triângulos: ${d.triangles}`,`Geometrias: ${d.geometries} • texturas: ${d.textures}`,`Materiais cache: ${d.visual.materials.immutable} • acertos: ${d.visual.materials.hits}`,`LOD: ${d.visual.lod.registered} • perto: ${d.visual.lod.near} • longe: ${d.visual.lod.far}`,`Contornos: ${d.visual.outlines.visible} visíveis • ${d.visual.outlines.hidden} distantes`,`NPCs: ${d.npcs} • veículos ativos: ${d.vehicles}`,`IA: ${d.aiTicks} ticks • trânsito: ${d.trafficTicks} ticks`,`Culling: ${d.culling.enabled} ativo • ${d.culling.bypassed} protegido • superfícies ${d.culling.criticalVisible}/${d.culling.criticalHidden} • dinâmicos ${d.culling.dynamicVisible}/${d.culling.dynamicHidden} • estáticos ${d.culling.staticRegistered} reg/${d.culling.staticCulled} ocultos • tráfego ${d.culling.trafficVisible} vis/${d.culling.trafficHidden} ocultos`,`Avatar: schema V${d.avatar.stateVersion} • fallback ${d.avatar.fallbackActive?'ativo':'inativo'}`,`Modo: ${d.mode}${d.modeValid?'':' • CONFLITO '+d.modeConflicts.join(', ')}`,`Qualidade: ${qualityTier()} • DPR: ${renderer?.getPixelRatio?.().toFixed?.(2)||0}`,`Governor: escala ${d.governor.renderScale} • pressão ${d.governor.pressure}% • RAF ${d.governor.rafHz} Hz • sim ${d.governor.simulationHz} Hz`,`PWA instalada: ${d.pwaInstalled?'sim':'não'} • online: ${d.online?'sim':'não'}`,`Save: schema ${d.save.schema||'n/d'} • V${d.save.version}`,`Multiplayer: ${d.multiplayer.connected?'conectado':d.multiplayer.configured?'configurado/offline':'não configurado'}`,mp?`MP Core V2: protocolo ${mp.protocol} • peers ${mp.motionPeers} • buffer ${mp.bufferAvg.toFixed(1)}/${mp.bufferMax}`:'MP Core V2: indisponível',mp?`Rede V2: snapshot ${mp.snapshotMs} ms • jitter ${mp.jitterMs} ms • extrapolações ${mp.extrapolated} • correções ${mp.corrections}`:'',mp?`Autoridade: ${mp.isAuthority?'este aparelho':mp.authority||'aguardando'} • esporte ${mp.sport||'nenhum'} • host ${mp.sportHost||'-'}`:'',mp?`Dados estimados V2: ↑ ${(mp.bytesUp/1024).toFixed(1)} KB • ↓ ${(mp.bytesDown/1024).toFixed(1)} KB • writes ${mp.writes}`:'',`Navegador: ${navigator.userAgent}`].filter(Boolean).join('\n');}
+  function refreshTechnicalPanel(){if(!technicalPanelVisible)return;const panel=ensureTechnicalPanel(),d=runtimeDiagnostics(),mp=typeof multiplayerV2Diagnostics==='function'?multiplayerV2Diagnostics():null;panel.querySelector('[data-tech-data]').textContent=[`FPS: ${d.fps} • frame: ${d.frameMs} ms`,`Draw calls: ${d.drawCalls} • triângulos: ${d.triangles}`,`Geometrias: ${d.geometries} • texturas: ${d.textures}`,`Materiais cache: ${d.visual.materials.immutable} • acertos: ${d.visual.materials.hits}`,`LOD: ${d.visual.lod.registered} • perto: ${d.visual.lod.near} • longe: ${d.visual.lod.far}`,`Contornos: ${d.visual.outlines.visible} visíveis • ${d.visual.outlines.hidden} distantes`,`NPCs: ${d.npcs} • veículos ativos: ${d.vehicles}`,`IA: ${d.aiTicks} ticks • trânsito: ${d.trafficTicks} ticks`,`Culling: ${d.culling.enabled} ativo • ${d.culling.bypassed} protegido • superfícies ${d.culling.criticalVisible}/${d.culling.criticalHidden} • dinâmicos ${d.culling.dynamicVisible}/${d.culling.dynamicHidden} • estáticos ${d.culling.staticRegistered} reg/${d.culling.staticCulled} ocultos • tráfego ${d.culling.trafficVisible} vis/${d.culling.trafficHidden} ocultos • GPU low ${d.culling.lowGpuSplitCells} células/${d.culling.lowGpuSplitTriangles} tri divididos`,`Avatar: schema V${d.avatar.stateVersion} • fallback ${d.avatar.fallbackActive?'ativo':'inativo'}`,`Modo: ${d.mode}${d.modeValid?'':' • CONFLITO '+d.modeConflicts.join(', ')}`,`Qualidade: ${qualityTier()} • DPR: ${renderer?.getPixelRatio?.().toFixed?.(2)||0}`,`Governor: escala ${d.governor.renderScale} • pressão ${d.governor.pressure}% • RAF ${d.governor.rafHz} Hz • sim ${d.governor.simulationHz} Hz`,`PWA instalada: ${d.pwaInstalled?'sim':'não'} • online: ${d.online?'sim':'não'}`,`Save: schema ${d.save.schema||'n/d'} • V${d.save.version}`,`Multiplayer: ${d.multiplayer.connected?'conectado':d.multiplayer.configured?'configurado/offline':'não configurado'}`,mp?`MP Core V2: protocolo ${mp.protocol} • peers ${mp.motionPeers} • buffer ${mp.bufferAvg.toFixed(1)}/${mp.bufferMax}`:'MP Core V2: indisponível',mp?`Rede V2: snapshot ${mp.snapshotMs} ms • jitter ${mp.jitterMs} ms • extrapolações ${mp.extrapolated} • correções ${mp.corrections}`:'',mp?`Autoridade: ${mp.isAuthority?'este aparelho':mp.authority||'aguardando'} • esporte ${mp.sport||'nenhum'} • host ${mp.sportHost||'-'}`:'',mp?`Dados estimados V2: ↑ ${(mp.bytesUp/1024).toFixed(1)} KB • ↓ ${(mp.bytesDown/1024).toFixed(1)} KB • writes ${mp.writes}`:'',`Navegador: ${navigator.userAgent}`].filter(Boolean).join('\n');}
   function toggleTechnicalPanel(force){technicalPanelVisible=typeof force==='boolean'?force:!technicalPanelVisible;const panel=ensureTechnicalPanel();panel.hidden=!technicalPanelVisible;if(technicalPanelVisible)refreshTechnicalPanel();}
   function initTechnicalPanel(){
     window.addEventListener('keydown',event=>{if(event.code==='F3'){event.preventDefault();toggleTechnicalPanel();}});

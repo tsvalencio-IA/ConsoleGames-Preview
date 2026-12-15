@@ -1,13 +1,13 @@
 {
   "version": 705,
-  "build": "705.28.53-teste-muse.6",
+  "build": "705.28.53-teste-muse.7",
   "javascript": [
     {
       "file": "src/modules/00-runtime-foundation.js",
       "startLine": 4,
       "endLine": 49,
       "description": "Runtime, utilitários, versão, storage e chaves de migração",
-      "sha256Body": "ce0e39bf63b67037a0ddeeac7a9a6b4044c43b8c8a4171a39f2369e11231bace"
+      "sha256Body": "488da00947f87e3618d3ab332c5f0b1ef14e3029b87fe1a4ab1022008734c2a0"
     },
     {
       "file": "src/modules/00a-visual-foundation-avatar-v2.js",
@@ -115,7 +115,7 @@
       "startLine": 1808,
       "endLine": 2074,
       "description": "Responsividade, AR, modos, qualidade, LOD e diagnóstico",
-      "sha256Body": "bfc585bf3dd91af52b83fd5d19a54dfd7c8643730fbff5c974f42429060e6c00"
+      "sha256Body": "ca355fe86ef8850959a6cf80f9d5120567d2c1b3dfa4277d2c1e780799b7d85f"
     },
     {
       "file": "src/modules/10-player-skills.js",
@@ -297,7 +297,7 @@
       "startLine": 5240,
       "endLine": 5422,
       "description": "Pausa, testes de veículo, API pública de auditoria e bootstrap final",
-      "sha256Body": "18a9266b6118490944b384934335f6357a736988ae62abe6cc3953f029173cc3"
+      "sha256Body": "74544413ffc61e7b8e4796534845c45856b61b2c9e85b45c213b5f002b460cfb"
     },
     {
       "file": "src/modules/31-neighborhood-world-controller.js",

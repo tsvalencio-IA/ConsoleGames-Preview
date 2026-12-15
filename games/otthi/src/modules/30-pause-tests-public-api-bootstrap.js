@@ -173,17 +173,28 @@
     trafficAudit:()=>trafficActorList().map(actor=>{const x=actor.group.position.x,z=actor.group.position.z,route=projectPointToPolyline({x,z},actor.group.userData?.roadPath);return{id:actor.id,type:actor.type,x:+x.toFixed(2),z:+z.toFixed(2),roadSafe:trafficFootprintOnRoad(actor),routeDistance:Number.isFinite(route?.distance)?+route.distance.toFixed(2):null};}),
     navigationSigns:()=>({total:(world.navigationSigns||[]).length,visible:(world.navigationSigns||[]).filter(sign=>sign.group?.visible!==false).length,items:(world.navigationSigns||[]).map(sign=>({label:sign.label,kind:sign.kind,x:sign.x,z:sign.z,visible:sign.group?.visible!==false}))}),
     sceneCensus:()=>{const groups=new Map();let meshes=0,visibleMeshes=0,triangles=0,lines=0,objects=0,farMeshes=0,farTriangles=0;
+      const gpu={lights:{},lightsVisible:{},materials:{},transparentMeshes:0,transparentTriangles:0,skinnedMeshes:0,sprites:0,points:0};
       const walk=(obj,visible,rootName)=>{objects++;const vis=visible&&obj.visible!==false;
         const named=obj.name&&!['Group','Mesh','Scene'].includes(obj.name)?obj.name:rootName;
+        if(obj.isLight){gpu.lights[obj.type]=(gpu.lights[obj.type]||0)+1;if(vis)gpu.lightsVisible[obj.type]=(gpu.lightsVisible[obj.type]||0)+1;}
+        if(obj.isSprite&&vis)gpu.sprites++;if(obj.isPoints&&vis)gpu.points++;
         if(obj.isMesh){meshes++;if(vis){visibleMeshes++;const g=obj.geometry,tri=g?(g.index?g.index.count:g.attributes.position.count)/3:0;triangles+=tri;
+          if(obj.isSkinnedMesh)gpu.skinnedMeshes++;
+          for(const m of (Array.isArray(obj.material)?obj.material:[obj.material])){if(!m)continue;const rec=gpu.materials[m.type]||{meshes:0,triangles:0};rec.meshes++;rec.triangles+=tri;gpu.materials[m.type]=rec;if(m.transparent){gpu.transparentMeshes++;gpu.transparentTriangles+=tri;}}
           const e=obj.matrixWorld?.elements||[],dist=Math.hypot((e[12]||0)-player.x,(e[14]||0)-player.z),far=dist>115;
           if(far){farMeshes++;farTriangles+=tri;}
           const key=(named||obj.type)+(far?' [>115m]':'');
           const rec=groups.get(key)||{meshes:0,triangles:0};rec.meshes++;rec.triangles+=tri;groups.set(key,rec);}}
         if((obj.isLine||obj.isLineSegments)&&vis)lines++;
         for(const child of obj.children||[])walk(child,vis,named);};
-      if(worldGroup)walk(worldGroup,true,'');
-      return{objects,meshes,visibleMeshes,triangles:Math.round(triangles),visibleLines:lines,farMeshes,farTriangles:Math.round(farTriangles),
+      if(scene)walk(scene,true,'');else if(worldGroup)walk(worldGroup,true,'');
+      for(const rec of Object.values(gpu.materials))rec.triangles=Math.round(rec.triangles);
+      gpu.transparentTriangles=Math.round(gpu.transparentTriangles);
+      gpu.giants=(world.criticalSurfaces||[]).filter(m=>m.geometry?.boundingSphere?.radius>170).map(m=>({name:m.name,visible:m.visible,culled:!!m.userData.otthiDistanceCulled,radius:Math.round(m.geometry.boundingSphere.radius)}));
+      gpu.criticalTotal=(world.criticalSurfaces||[]).length;gpu.ocean=(world.criticalSurfaces||[]).filter(m=>m.name==='COSTA_VERDE_OCEAN').map(m=>({visible:m.visible,culled:!!m.userData.otthiDistanceCulled,parent:!!m.parent}));
+      gpu.programs=renderer?.info?.programs?.length||0;
+      gpu.canvas=renderer?.domElement?{w:renderer.domElement.width,h:renderer.domElement.height}:null;
+      return{objects,meshes,visibleMeshes,triangles:Math.round(triangles),visibleLines:lines,farMeshes,farTriangles:Math.round(farTriangles),gpu,
         topGroups:[...groups.entries()].sort((a,b)=>b[1].triangles-a[1].triangles).slice(0,25).map(([name,r])=>({name,meshes:r.meshes,triangles:Math.round(r.triangles)}))};},
     sceneStability:()=>({critical:world.criticalSurfaces.length,hiddenCritical:world.criticalSurfaces.filter(m=>m&&!m.visible).length,frustumCulledCritical:world.criticalSurfaces.filter(m=>m?.frustumCulled).length,staticRenderObjects:world.staticRenderObjects||0,frustumEnabledStatic:(()=>{let n=0;worldGroup?.traverse?.(o=>{if((o.isMesh||o.isLine||o.isSprite)&&o.frustumCulled)n++;});return n;})(),mobile:perf.mobile,shadows:!!renderer?.shadowMap?.enabled}),
     mobileLayout:()=>({portrait:document.body.classList.contains('ui-portrait'),landscape:document.body.classList.contains('ui-landscape'),tiny:document.body.classList.contains('ui-tiny'),skillsOpen:!!state.ui.skillsOpen,quickOpen:!!state.ui.quickOpen}),
