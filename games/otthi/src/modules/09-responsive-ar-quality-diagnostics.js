@@ -243,7 +243,7 @@
     // Perfis manuais legados permanecem disponíveis exatamente como antes.
     if(requestedQuality()!=='auto'){
       if(tier==='high')return mobile?1.0:1.35;
-      if(tier==='low') return (mobile?.55:.72)*clamp(Number(perf.renderScale||1),perf.renderScaleMin,1);
+      if(tier==='low') return (mobile?.50:.72)*clamp(Number(perf.renderScale||1),perf.renderScaleMin,1);
       return mobile?.72:1.08;
     }
     // Automático R16.8.1 preserva o perfil visual equilibrado e regula somente a resolução interna.
@@ -299,7 +299,7 @@
   function performanceDistanceRanges(){
     const tier=qualityTier(),mobile=perf.mobile;
     if(mobile){
-      if(tier==='low')return{critical:44,npc:34,resource:44,enemy:40,crystal:46,animal:38,vehicle:52};
+      if(tier==='low')return{critical:44,npc:28,resource:44,enemy:40,crystal:46,animal:30,vehicle:44};
       if(tier==='high')return{critical:104,npc:82,resource:98,enemy:92,crystal:104,animal:86,vehicle:190};
       return{critical:64,npc:50,resource:64,enemy:58,crystal:70,animal:54,vehicle:92};
     }
@@ -389,7 +389,7 @@
     for(const bus of world.buses||[])cullVehicleGroup(bus?.group,player.transit?.mode==='bus'&&player.transit?.busId===bus?.id,!!currentHouse);
     for(const list of [world.policeCars,world.fireTrucks,world.ambulances])
       for(const v of list||[])cullVehicleGroup(v?.group,!!v?.occupied||(player.vehicle&&player.car.id===v?.id),!!currentHouse&&!v?.occupied);
-    for(const air of world.airTraffic||[]){if(!air?.group)continue;const show=distance(air.group.position.x,air.group.position.z)<=(qualityTier()==='low'?180:qualityTier()==='balanced'?300:Infinity);air.group.visible=show;if(show)trafficVisible++;else trafficHidden++;}
+    for(const air of world.airTraffic||[]){if(!air?.group)continue;const show=distance(air.group.position.x,air.group.position.z)<=(qualityTier()==='low'?140:qualityTier()==='balanced'?300:Infinity);air.group.visible=show;if(show)trafficVisible++;else trafficHidden++;}
     perf.trafficVisible=trafficVisible;perf.trafficHidden=trafficHidden;
     perf.dynamicVisible=visible;perf.dynamicHidden=hidden;return{visible,hidden,ranges};
   }
@@ -577,7 +577,7 @@
     const records=world.distanceCullObjects||[];
     if(!records.length)return;
     const tier=qualityTier();
-    const range=!perf.mobile||worldFlightHorizon()?Infinity:tier==='low'?115:tier==='balanced'?175:Infinity;
+    const range=!perf.mobile||worldFlightHorizon()?Infinity:tier==='low'?105:tier==='balanced'?175:Infinity;
     if(!Number.isFinite(range)){
       if(perf.staticCullActive){for(const rec of records){rec.obj.visible=true;rec.obj.userData.otthiDistCulled=false;}perf.staticCullActive=false;perf.staticCulled=0;}
       return;
@@ -668,8 +668,8 @@
     // Cada veículo detalhado tem ~57k triângulos; interior/cromo/lente são
     // ~1/3 disso e invisíveis de longe. Além do alcance, só silhueta
     // (paint/fixed/glass/rodas). Ocupado/do jogador sempre detalhado.
-    const tier=qualityTier(),range=!perf.mobile?Infinity:tier==='low'?20:tier==='balanced'?38:Infinity;
-    const liteRange=!perf.mobile?Infinity:tier==='low'?12:tier==='balanced'?24:Infinity;
+    const tier=qualityTier(),range=!perf.mobile?Infinity:tier==='low'?12:tier==='balanced'?38:Infinity;
+    const liteRange=!perf.mobile?Infinity:tier==='low'?7:tier==='balanced'?24:Infinity;
     const focus=typeof otGamesFocus==='function'?otGamesFocus():player;
     let hidden=0,shown=0,liteShown=0,liteTriangles=0;
     vehicleLite.buildsThisPass=0;
@@ -802,7 +802,7 @@
     // Visibilidade das células por distância (frustum cuida do resto).
     for(const cell of staticMerge.cells.values()){
       const d=Math.hypot(focus.x-cell.x,focus.z-cell.z);
-      cell.mesh.visible=d<=127+cell.r;
+      cell.mesh.visible=d<=105+cell.r;
     }
     // Agrupa candidatos perto do foco ainda não fundidos.
     const groups=new Map(),cellSize=32;
@@ -912,7 +912,7 @@
   function updateZoneSleep(){
     if(performance.now()-zoneSleep.registeredAt>12000)registerZoneSleepRoots();
     const tier=qualityTier();
-    const range=!perf.mobile||worldFlightHorizon()?Infinity:tier==='low'?150:tier==='balanced'?230:Infinity;
+    const range=!perf.mobile||worldFlightHorizon()?Infinity:tier==='low'?120:tier==='balanced'?230:Infinity;
     if(!Number.isFinite(range)){
       if(zoneSleep.active){for(const rec of zoneSleep.roots)if(rec.obj.userData.otthiZoneSleeping){rec.obj.visible=true;rec.obj.userData.otthiZoneSleeping=false;}
         for(const house of world.houses||[])for(const part of [house?.front,house?.roof,house?.exteriorGroup])if(part?.userData.otthiZoneSleeping){part.visible=true;part.userData.otthiZoneSleeping=false;}
@@ -950,6 +950,33 @@
     }
     perf.zoneSleeping=sleeping;perf.zoneSleepObjects=sleepObjects;
   }
+  // Banda perto (.11): a .10 dormiu o longe, mas no celular do Thiago
+  // travou igual — o custo que sobra está em 0-60m. Cortes no econômico
+  // sem sumir nada perto: veículo detalhado só até 7m (leve decimado além,
+  // interior/cromo/lente só até 12m; ocupado/do jogador sempre completo),
+  // NPC/animal/tráfego com alcance menor, estático/merge/zonas alinhados
+  // ao início do fog (105-120m, sem pipocar antes de ser visível), placas
+  // e tráfego aéreo mais curtos e DPR econômico .55->.50. Colisão, missão,
+  // interação e multiplayer são dados separados: intactos.
+  function nearBandCensus(){
+    const focus=typeof otGamesFocus==='function'?otGamesFocus():player;
+    const bands=[[0,15],[15,30],[30,60],[60,120],[120,1e9]].map(([a,b])=>({from:a,to:b===1e9?null:b,meshes:0,triangles:0}));
+    if(!worldGroup)return bands;
+    const stack=[[worldGroup,true]];
+    while(stack.length){
+      const [node,parentVisible]=stack.pop();
+      const visible=parentVisible&&node.visible!==false;
+      if(visible&&node.isMesh&&node.geometry){
+        const tri=(node.geometry.index?node.geometry.index.count:node.geometry.attributes.position?.count||0)/3;
+        const x=node.matrixWorld.elements[12],z=node.matrixWorld.elements[14];
+        const d=Math.hypot(focus.x-x,focus.z-z);
+        const band=bands.find(b=>d>=b.from&&(b.to===null||d<b.to));
+        if(band){band.meshes++;band.triangles+=Math.round(tri);}
+      }
+      for(const child of node.children||[])stack.push([child,visible]);
+    }
+    return bands;
+  }
   function updateVisualLOD(){
     // Objetos criados depois do freeze inicial (expansão do mundo, catálogo)
     // nunca entravam no culling estático: re-registra a cada 12s.
@@ -964,10 +991,10 @@
     updateDynamicEntityVisibility();
     updateZoneSleep();
     if(typeof updateParkedVehicleVisibility==='function')updateParkedVehicleVisibility();
-    const signRange=qualityTier()==='low'?24:qualityTier()==='high'?58:42;
+    const signRange=qualityTier()==='low'?20:qualityTier()==='high'?58:42;
     for(const sign of world.navigationSigns||[]){
       if(!sign?.group)continue;
-      const range=sign.kind==='highway'?signRange+28:signRange;
+      const range=sign.kind==='highway'?signRange+(qualityTier()==='low'?20:28):signRange;
       sign.group.visible=Math.hypot(player.x-sign.x,player.z-sign.z)<=range;
     }
   }
@@ -977,7 +1004,7 @@
   function activeVehicleCount(){return world.vehicles.filter(v=>v?.group?.visible!==false).length+world.buses.filter(v=>v?.group?.visible!==false).length+world.policeCars.filter(v=>v?.group?.visible!==false).length+world.fireTrucks.filter(v=>v?.group?.visible!==false).length+world.ambulances.filter(v=>v?.group?.visible!==false).length;}
   function runtimeDiagnostics(){
     const mode=auditPlayerMode('diagnostics'),render=renderer?.info?.render||{},memory=renderer?.info?.memory||{};
-    return{version:APP_VERSION,running,paused,mode:mode.state,modeValid:mode.valid,modeConflicts:mode.conflicts,fps:+perf.fps.toFixed(1),frameMs:+(1000/Math.max(1,perf.fps)).toFixed(1),drawCalls:Number(render.calls||0),triangles:Number(render.triangles||0),geometries:Number(memory.geometries||0),textures:Number(memory.textures||0),npcs:world.npcs.length,vehicles:activeVehicleCount(),aiTicks:perf.aiTicks,trafficTicks:perf.trafficTicks,governor:performanceGovernorState(),culling:{enabled:perf.cullingEnabled,bypassed:perf.cullingBypassed,total:world.staticRenderObjects||0,criticalVisible:perf.criticalVisible,criticalHidden:perf.criticalHidden,dynamicVisible:perf.dynamicVisible,dynamicHidden:perf.dynamicHidden,staticRegistered:perf.staticCullRegistered||0,staticCulled:perf.staticCulled||0,trafficVisible:perf.trafficVisible||0,trafficHidden:perf.trafficHidden||0,matrixFrozen:perf.matrixFrozen||0,matrixFrozenGroups:perf.matrixFrozenGroups||0,vehicleDetailHidden:perf.vehicleDetailHidden||0,vehicleDetailShown:perf.vehicleDetailShown||0,vehicleLiteShown:perf.vehicleLiteShown||0,vehicleLiteTriangles:perf.vehicleLiteTriangles||0,lowGpuSplitCells:perf.lowGpuSplitCells||0,lowGpuSplitTriangles:perf.lowGpuSplitTriangles||0,staticMergeCells:perf.staticMergeCells||0,staticMergeMeshes:perf.staticMergeMeshes||0,staticMergeTriangles:perf.staticMergeTriangles||0,zoneRoots:perf.zoneRoots||0,zoneRootObjects:perf.zoneRootObjects||0,zoneSleeping:perf.zoneSleeping||0,zoneSleepObjects:perf.zoneSleepObjects||0,zoneRegisterMs:perf.zoneRegisterMs||0,zoneHouseSleeping:perf.zoneHouseSleeping||0},visual:visualFoundationDiagnostics(),avatar:avatarFoundationDiagnostics(),pwaInstalled:pwaInstalled(),online:navigator.onLine,browser:navigator.userAgent,save:{version:state.version,lastSaved:Number(state.lastSaved||0),database:window.OTTHOS_DB?.name||'',schema:window.OTTHOS_DB?.schema||0},multiplayer:window.OTTHOS_RTDB?.status?.()||{configured:false,connected:false}};
+    return{version:APP_VERSION,running,paused,mode:mode.state,modeValid:mode.valid,modeConflicts:mode.conflicts,fps:+perf.fps.toFixed(1),frameMs:+(1000/Math.max(1,perf.fps)).toFixed(1),drawCalls:Number(render.calls||0),triangles:Number(render.triangles||0),geometries:Number(memory.geometries||0),textures:Number(memory.textures||0),npcs:world.npcs.length,vehicles:activeVehicleCount(),aiTicks:perf.aiTicks,trafficTicks:perf.trafficTicks,governor:performanceGovernorState(),nearBand:nearBandCensus(),culling:{enabled:perf.cullingEnabled,bypassed:perf.cullingBypassed,total:world.staticRenderObjects||0,criticalVisible:perf.criticalVisible,criticalHidden:perf.criticalHidden,dynamicVisible:perf.dynamicVisible,dynamicHidden:perf.dynamicHidden,staticRegistered:perf.staticCullRegistered||0,staticCulled:perf.staticCulled||0,trafficVisible:perf.trafficVisible||0,trafficHidden:perf.trafficHidden||0,matrixFrozen:perf.matrixFrozen||0,matrixFrozenGroups:perf.matrixFrozenGroups||0,vehicleDetailHidden:perf.vehicleDetailHidden||0,vehicleDetailShown:perf.vehicleDetailShown||0,vehicleLiteShown:perf.vehicleLiteShown||0,vehicleLiteTriangles:perf.vehicleLiteTriangles||0,lowGpuSplitCells:perf.lowGpuSplitCells||0,lowGpuSplitTriangles:perf.lowGpuSplitTriangles||0,staticMergeCells:perf.staticMergeCells||0,staticMergeMeshes:perf.staticMergeMeshes||0,staticMergeTriangles:perf.staticMergeTriangles||0,zoneRoots:perf.zoneRoots||0,zoneRootObjects:perf.zoneRootObjects||0,zoneSleeping:perf.zoneSleeping||0,zoneSleepObjects:perf.zoneSleepObjects||0,zoneRegisterMs:perf.zoneRegisterMs||0,zoneHouseSleeping:perf.zoneHouseSleeping||0},visual:visualFoundationDiagnostics(),avatar:avatarFoundationDiagnostics(),pwaInstalled:pwaInstalled(),online:navigator.onLine,browser:navigator.userAgent,save:{version:state.version,lastSaved:Number(state.lastSaved||0),database:window.OTTHOS_DB?.name||'',schema:window.OTTHOS_DB?.schema||0},multiplayer:window.OTTHOS_RTDB?.status?.()||{configured:false,connected:false}};
   }
   function ensureTechnicalPanel(){
     if(technicalPanel)return technicalPanel;const style=document.createElement('style');style.id='otthosTechnicalPanelStyle';style.textContent='.otthos-tech-panel{position:fixed;z-index:100000;right:max(8px,env(safe-area-inset-right));top:max(8px,env(safe-area-inset-top));width:min(330px,calc(100vw - 16px));max-height:calc(100vh - 16px);overflow:auto;padding:12px;border:1px solid rgba(116,220,255,.65);border-radius:14px;background:rgba(4,13,25,.94);color:#eaf8ff;font:700 12px/1.45 ui-monospace,SFMono-Regular,Consolas,monospace;box-shadow:0 16px 45px rgba(0,0,0,.45);backdrop-filter:blur(10px)}.otthos-tech-panel[hidden]{display:none!important}.otthos-tech-panel header{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px}.otthos-tech-panel h2{font:900 14px/1.2 system-ui,sans-serif;margin:0}.otthos-tech-panel button{border:0;border-radius:8px;background:#dff7ff;color:#082032;padding:5px 9px;font-weight:900}.otthos-tech-panel pre{white-space:pre-wrap;word-break:break-word;margin:0;color:#c9edff}';document.head.appendChild(style);technicalPanel=document.createElement('aside');technicalPanel.className='otthos-tech-panel';technicalPanel.hidden=true;technicalPanel.setAttribute('aria-label','Painel técnico OTTHOS');technicalPanel.innerHTML='<header><h2>OTTHI • diagnóstico V702</h2><button type="button" data-tech-close>Fechar</button></header><pre data-tech-data></pre>';document.body.appendChild(technicalPanel);technicalPanel.querySelector('[data-tech-close]').onclick=()=>toggleTechnicalPanel(false);return technicalPanel;

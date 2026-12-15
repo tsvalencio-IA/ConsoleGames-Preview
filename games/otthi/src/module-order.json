@@ -1,13 +1,13 @@
 {
   "version": 705,
-  "build": "705.28.53-teste-muse.10",
+  "build": "705.28.53-teste-muse.11",
   "javascript": [
     {
       "file": "src/modules/00-runtime-foundation.js",
       "startLine": 4,
       "endLine": 49,
       "description": "Runtime, utilitários, versão, storage e chaves de migração",
-      "sha256Body": "f9fa8e215c4c0304ec8f60f01aeeb1ac66c92ce8b170388b69f8400a4ef0ebc5"
+      "sha256Body": "246094e72251a4cc78d22965d1a9c833c27a6d2da103a9d36d2590c811dc1fdd"
     },
     {
       "file": "src/modules/00a-visual-foundation-avatar-v2.js",
@@ -115,7 +115,7 @@
       "startLine": 1808,
       "endLine": 2074,
       "description": "Responsividade, AR, modos, qualidade, LOD e diagnóstico",
-      "sha256Body": "a508e78591ca84cdcb87c671797a5faa4d7610409c8ed77ec08c77eedc567799"
+      "sha256Body": "c0e775ff2de473e8ba0dc64812a1af066325591385de2f0ae5b2d1e2e22f5ac6"
     },
     {
       "file": "src/modules/10-player-skills.js",
@@ -346,7 +346,7 @@
       "startLine": 5958,
       "endLine": 6056,
       "description": "Construção modular, oficina e veículos montáveis",
-      "sha256Body": "3ea3aece89d52bdf7d97551a966dc0fa14d38a80dcd3af9afef1d968e90b1b3a"
+      "sha256Body": "0c97efb62fe6beb68f4b1cee55ac04a69c10c95c23593b5fe8a802ac46b9c4f2"
     },
     {
       "file": "src/modules/36a-vehicle-damage-repair-v704.js",
