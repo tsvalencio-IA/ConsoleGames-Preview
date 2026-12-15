@@ -8,7 +8,7 @@
   function regionalRouteVisible(){
     return false;
   }
-  const OTTHI_GAME_WEB_BUILD = '705.28.53-teste-muse.7';
+  const OTTHI_GAME_WEB_BUILD = '705.28.53-teste-muse.8';
   window.OTTHI_GAME_VERSION = 705;
   window.OTTHI_GAME_BUILD = OTTHI_GAME_WEB_BUILD;
   const OTTHI_INDEX_BUILD = document.documentElement?.dataset?.otthiBuild || '';
@@ -4741,20 +4741,134 @@
     }
     perf.staticCulled=culled;
   }
+  // LOD leve de veículo próximo (.8). Medido na .7 (Central, low): 6 veículos
+  // detalhados visíveis somavam ~274k tri no censo — rodas 98k, fixed 87k,
+  // paint 62k, glass 27k — 42% da cena visível, mesmo com interior/cromo/
+  // lente já ocultos além de 20m. Além do alcance leve, o corpo vira 1 mesh
+  // fundido decimado por cluster de vértices (cor do paint/vidro assada no
+  // vertex color, material Standard único no lugar do Physical clearcoat) e
+  // cada roda vira cilindro proxy de 14 lados (giro preservado). Perto,
+  // ocupado ou do jogador: detalhe completo original, sem tocar em física,
+  // entrada, carona ou missão — é só troca de geometria/visibilidade.
+  const vehicleLite={material:null,wheelGeometries:new Map(),buildsThisPass:0};
+  function vehicleLiteWheelGeometry(radius){
+    const key=Math.round(radius*100);
+    if(!vehicleLite.wheelGeometries.has(key)){
+      const geo=new THREE.CylinderGeometry(radius,radius,Math.max(.16,radius*.82),14);
+      geo.rotateZ(Math.PI/2);
+      const count=geo.attributes.position.count,colors=new Float32Array(count*3);
+      for(let i=0;i<count;i++){colors[i*3]=.055;colors[i*3+1]=.07;colors[i*3+2]=.085;}
+      geo.setAttribute('color',new THREE.BufferAttribute(colors,3));
+      vehicleLite.wheelGeometries.set(key,geo);
+    }
+    return vehicleLite.wheelGeometries.get(key);
+  }
+  function buildVehicleLiteBody(group,bodyParts){
+    // Decimação por cluster: vértices na mesma célula de 7,5cm colapsam no
+    // centroide; triângulo degenerado cai. Normal original do 1º vértice do
+    // cluster preserva o sombreamento aproximado da silhueta.
+    const cell=.075,clusters=new Map(),positions=[],normals=[],colors=[];
+    const clusterOf=(x,y,z,nx,ny,nz)=>{
+      const key=Math.round(x/cell)+'_'+Math.round(y/cell)+'_'+Math.round(z/cell);
+      let rec=clusters.get(key);
+      if(!rec){rec={x:0,y:0,z:0,n:0,nx,ny,nz};clusters.set(key,rec);}
+      rec.x+=x;rec.y+=y;rec.z+=z;rec.n++;
+      return rec;
+    };
+    for(const part of bodyParts){
+      const geo=part.geometry,pos=geo.attributes.position,nor=geo.attributes.normal,col=geo.attributes.color;
+      const index=geo.index?geo.index.array:null,count=index?index.length:pos.count;
+      const tint=part.name==='glass'?{r:.10,g:.16,b:.20}:(part.material?.color||{r:1,g:1,b:1});
+      const tri=[];
+      for(let i=0;i<count;i++){
+        const vi=index?index[i]:i;
+        tri.push({rec:clusterOf(pos.getX(vi),pos.getY(vi),pos.getZ(vi),nor?nor.getX(vi):0,nor?nor.getY(vi):1,nor?nor.getZ(vi):0),
+          r:(col?col.getX(vi):1)*tint.r,g:(col?col.getY(vi):1)*tint.g,b:(col?col.getZ(vi):1)*tint.b});
+        if(tri.length===3){
+          if(tri[0].rec!==tri[1].rec&&tri[1].rec!==tri[2].rec&&tri[0].rec!==tri[2].rec)
+            for(const v of tri){positions.push(v.rec);normals.push(v.rec);colors.push(v.r,v.g,v.b);}
+          tri.length=0;
+        }
+      }
+    }
+    if(!positions.length)return null;
+    const posOut=new Float32Array(positions.length*3),norOut=new Float32Array(positions.length*3);
+    positions.forEach((rec,i)=>{
+      posOut[i*3]=rec.x/rec.n;posOut[i*3+1]=rec.y/rec.n;posOut[i*3+2]=rec.z/rec.n;
+      const len=Math.hypot(rec.nx,rec.ny,rec.nz)||1;
+      norOut[i*3]=rec.nx/len;norOut[i*3+1]=rec.ny/len;norOut[i*3+2]=rec.nz/len;
+    });
+    const geo=new THREE.BufferGeometry();
+    geo.setAttribute('position',new THREE.BufferAttribute(posOut,3));
+    geo.setAttribute('normal',new THREE.BufferAttribute(norOut,3));
+    geo.setAttribute('color',new THREE.BufferAttribute(new Float32Array(colors),3));
+    geo.computeBoundingSphere();
+    if(!vehicleLite.material)vehicleLite.material=new THREE.MeshStandardMaterial({vertexColors:true,roughness:.55,metalness:.18,side:THREE.DoubleSide});
+    const mesh=new THREE.Mesh(geo,vehicleLite.material);
+    mesh.name='vehicle-lite-body';
+    mesh.castShadow=false;mesh.receiveShadow=true;
+    mesh.userData.otthiVehicleLite=true;
+    bodyParts[0].parent.add(mesh);
+    return mesh;
+  }
   function updateVehicleDetailLOD(){
     // Cada veículo detalhado tem ~57k triângulos; interior/cromo/lente são
     // ~1/3 disso e invisíveis de longe. Além do alcance, só silhueta
     // (paint/fixed/glass/rodas). Ocupado/do jogador sempre detalhado.
     const tier=qualityTier(),range=!perf.mobile?Infinity:tier==='low'?20:tier==='balanced'?38:Infinity;
+    const liteRange=!perf.mobile?Infinity:tier==='low'?12:tier==='balanced'?24:Infinity;
     const focus=typeof otGamesFocus==='function'?otGamesFocus():player;
-    let hidden=0,shown=0;
+    let hidden=0,shown=0,liteShown=0,liteTriangles=0;
+    vehicleLite.buildsThisPass=0;
     const apply=(group,keep)=>{
       if(!group)return;
-      if(!group.userData.otthiDetailParts){const parts=[];group.traverse(o=>{if(o.isMesh&&['interior','chrome','lens'].includes(o.name))parts.push(o);});group.userData.otthiDetailParts=parts;}
-      const parts=group.userData.otthiDetailParts;if(!parts.length)return;
-      const show=keep||!Number.isFinite(range)||Math.hypot(focus.x-group.position.x,focus.z-group.position.z)<=range;
-      for(const part of parts)part.visible=show;
-      if(show)shown++;else hidden++;
+      if(!group.userData.otthiDetailParts){
+        const detail=[],body=[],wheels=[];
+        group.traverse(o=>{
+          if(!o.isMesh)return;
+          if(['interior','chrome','lens'].includes(o.name))detail.push(o);
+          else if(['paint','fixed','glass'].includes(o.name))body.push(o);
+          else if(/^wheel-\d+-mesh$/.test(o.name))wheels.push(o);
+        });
+        // Só corpo BR fundido (paint+fixed no mesmo pai) entra no LOD leve;
+        // ônibus/serviço com outra estrutura ficam no detalhe de sempre.
+        const paint=body.find(o=>o.name==='paint');
+        const liteBody=paint&&body.some(o=>o.name==='fixed'&&o.parent===paint.parent)
+          ?body.filter(o=>o.parent===paint.parent):[];
+        group.userData.otthiDetailParts=detail;
+        group.userData.otthiLiteBodyParts=liteBody;
+        group.userData.otthiLiteWheels=wheels;
+        group.userData.otthiLiteMesh=null;
+        group.userData.otthiLiteActive=false;
+      }
+      const parts=group.userData.otthiDetailParts;
+      const dist=Math.hypot(focus.x-group.position.x,focus.z-group.position.z);
+      const showDetail=keep||!Number.isFinite(range)||dist<=range;
+      // Histerese: entra no leve além do alcance, sai 2m antes — sem piscar
+      // na borda quando o tráfego passa devagar.
+      const wantLite=!keep&&Number.isFinite(liteRange)&&group.visible!==false
+        &&group.userData.otthiLiteBodyParts.length>0
+        &&dist>liteRange-(group.userData.otthiLiteActive?2:0);
+      if(wantLite&&!group.userData.otthiLiteMesh&&vehicleLite.buildsThisPass<1){
+        vehicleLite.buildsThisPass++;
+        group.userData.otthiLiteMesh=buildVehicleLiteBody(group,group.userData.otthiLiteBodyParts);
+      }
+      const liteActive=wantLite&&!!group.userData.otthiLiteMesh;
+      if(group.userData.otthiLiteMesh)group.userData.otthiLiteMesh.visible=liteActive;
+      group.userData.otthiLiteActive=liteActive;
+      if(liteActive){liteShown++;liteTriangles+=group.userData.otthiLiteMesh.geometry.attributes.position.count/3;}
+      for(const part of group.userData.otthiLiteBodyParts)part.visible=!liteActive;
+      for(const part of parts)part.visible=!liteActive&&showDetail;
+      for(const wheel of group.userData.otthiLiteWheels){
+        if(liteActive&&!wheel.userData.otthiOriginalGeometry){
+          wheel.userData.otthiOriginalGeometry=wheel.geometry;
+          wheel.geometry=vehicleLiteWheelGeometry(Number(wheel.parent?.userData?.radius)||.285);
+        }else if(!liteActive&&wheel.userData.otthiOriginalGeometry){
+          wheel.geometry=wheel.userData.otthiOriginalGeometry;
+          wheel.userData.otthiOriginalGeometry=null;
+        }
+      }
+      if(parts.length){if(showDetail&&!liteActive)shown++;else hidden++;}
     };
     for(const v of world.vehicles||[])apply(v?.group,!!v?.occupied||(player.vehicle&&player.car.id===v?.id));
     for(const actor of world.ottoviasTraffic||[])apply(actor?.group,false);
@@ -4762,6 +4876,7 @@
     for(const list of [world.policeCars,world.fireTrucks,world.ambulances])
       for(const v of list||[])apply(v?.group,!!v?.occupied||(player.vehicle&&player.car.id===v?.id));
     perf.vehicleDetailHidden=hidden;perf.vehicleDetailShown=shown;
+    perf.vehicleLiteShown=liteShown;perf.vehicleLiteTriangles=Math.round(liteTriangles);
   }
   function updateVisualLOD(){
     // Objetos criados depois do freeze inicial (expansão do mundo, catálogo)
@@ -4788,12 +4903,12 @@
   function activeVehicleCount(){return world.vehicles.filter(v=>v?.group?.visible!==false).length+world.buses.filter(v=>v?.group?.visible!==false).length+world.policeCars.filter(v=>v?.group?.visible!==false).length+world.fireTrucks.filter(v=>v?.group?.visible!==false).length+world.ambulances.filter(v=>v?.group?.visible!==false).length;}
   function runtimeDiagnostics(){
     const mode=auditPlayerMode('diagnostics'),render=renderer?.info?.render||{},memory=renderer?.info?.memory||{};
-    return{version:APP_VERSION,running,paused,mode:mode.state,modeValid:mode.valid,modeConflicts:mode.conflicts,fps:+perf.fps.toFixed(1),frameMs:+(1000/Math.max(1,perf.fps)).toFixed(1),drawCalls:Number(render.calls||0),triangles:Number(render.triangles||0),geometries:Number(memory.geometries||0),textures:Number(memory.textures||0),npcs:world.npcs.length,vehicles:activeVehicleCount(),aiTicks:perf.aiTicks,trafficTicks:perf.trafficTicks,governor:performanceGovernorState(),culling:{enabled:perf.cullingEnabled,bypassed:perf.cullingBypassed,total:world.staticRenderObjects||0,criticalVisible:perf.criticalVisible,criticalHidden:perf.criticalHidden,dynamicVisible:perf.dynamicVisible,dynamicHidden:perf.dynamicHidden,staticRegistered:perf.staticCullRegistered||0,staticCulled:perf.staticCulled||0,trafficVisible:perf.trafficVisible||0,trafficHidden:perf.trafficHidden||0,matrixFrozen:perf.matrixFrozen||0,matrixFrozenGroups:perf.matrixFrozenGroups||0,vehicleDetailHidden:perf.vehicleDetailHidden||0,vehicleDetailShown:perf.vehicleDetailShown||0,lowGpuSplitCells:perf.lowGpuSplitCells||0,lowGpuSplitTriangles:perf.lowGpuSplitTriangles||0},visual:visualFoundationDiagnostics(),avatar:avatarFoundationDiagnostics(),pwaInstalled:pwaInstalled(),online:navigator.onLine,browser:navigator.userAgent,save:{version:state.version,lastSaved:Number(state.lastSaved||0),database:window.OTTHOS_DB?.name||'',schema:window.OTTHOS_DB?.schema||0},multiplayer:window.OTTHOS_RTDB?.status?.()||{configured:false,connected:false}};
+    return{version:APP_VERSION,running,paused,mode:mode.state,modeValid:mode.valid,modeConflicts:mode.conflicts,fps:+perf.fps.toFixed(1),frameMs:+(1000/Math.max(1,perf.fps)).toFixed(1),drawCalls:Number(render.calls||0),triangles:Number(render.triangles||0),geometries:Number(memory.geometries||0),textures:Number(memory.textures||0),npcs:world.npcs.length,vehicles:activeVehicleCount(),aiTicks:perf.aiTicks,trafficTicks:perf.trafficTicks,governor:performanceGovernorState(),culling:{enabled:perf.cullingEnabled,bypassed:perf.cullingBypassed,total:world.staticRenderObjects||0,criticalVisible:perf.criticalVisible,criticalHidden:perf.criticalHidden,dynamicVisible:perf.dynamicVisible,dynamicHidden:perf.dynamicHidden,staticRegistered:perf.staticCullRegistered||0,staticCulled:perf.staticCulled||0,trafficVisible:perf.trafficVisible||0,trafficHidden:perf.trafficHidden||0,matrixFrozen:perf.matrixFrozen||0,matrixFrozenGroups:perf.matrixFrozenGroups||0,vehicleDetailHidden:perf.vehicleDetailHidden||0,vehicleDetailShown:perf.vehicleDetailShown||0,vehicleLiteShown:perf.vehicleLiteShown||0,vehicleLiteTriangles:perf.vehicleLiteTriangles||0,lowGpuSplitCells:perf.lowGpuSplitCells||0,lowGpuSplitTriangles:perf.lowGpuSplitTriangles||0},visual:visualFoundationDiagnostics(),avatar:avatarFoundationDiagnostics(),pwaInstalled:pwaInstalled(),online:navigator.onLine,browser:navigator.userAgent,save:{version:state.version,lastSaved:Number(state.lastSaved||0),database:window.OTTHOS_DB?.name||'',schema:window.OTTHOS_DB?.schema||0},multiplayer:window.OTTHOS_RTDB?.status?.()||{configured:false,connected:false}};
   }
   function ensureTechnicalPanel(){
     if(technicalPanel)return technicalPanel;const style=document.createElement('style');style.id='otthosTechnicalPanelStyle';style.textContent='.otthos-tech-panel{position:fixed;z-index:100000;right:max(8px,env(safe-area-inset-right));top:max(8px,env(safe-area-inset-top));width:min(330px,calc(100vw - 16px));max-height:calc(100vh - 16px);overflow:auto;padding:12px;border:1px solid rgba(116,220,255,.65);border-radius:14px;background:rgba(4,13,25,.94);color:#eaf8ff;font:700 12px/1.45 ui-monospace,SFMono-Regular,Consolas,monospace;box-shadow:0 16px 45px rgba(0,0,0,.45);backdrop-filter:blur(10px)}.otthos-tech-panel[hidden]{display:none!important}.otthos-tech-panel header{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px}.otthos-tech-panel h2{font:900 14px/1.2 system-ui,sans-serif;margin:0}.otthos-tech-panel button{border:0;border-radius:8px;background:#dff7ff;color:#082032;padding:5px 9px;font-weight:900}.otthos-tech-panel pre{white-space:pre-wrap;word-break:break-word;margin:0;color:#c9edff}';document.head.appendChild(style);technicalPanel=document.createElement('aside');technicalPanel.className='otthos-tech-panel';technicalPanel.hidden=true;technicalPanel.setAttribute('aria-label','Painel técnico OTTHOS');technicalPanel.innerHTML='<header><h2>OTTHI • diagnóstico V702</h2><button type="button" data-tech-close>Fechar</button></header><pre data-tech-data></pre>';document.body.appendChild(technicalPanel);technicalPanel.querySelector('[data-tech-close]').onclick=()=>toggleTechnicalPanel(false);return technicalPanel;
   }
-  function refreshTechnicalPanel(){if(!technicalPanelVisible)return;const panel=ensureTechnicalPanel(),d=runtimeDiagnostics(),mp=typeof multiplayerV2Diagnostics==='function'?multiplayerV2Diagnostics():null;panel.querySelector('[data-tech-data]').textContent=[`FPS: ${d.fps} • frame: ${d.frameMs} ms`,`Draw calls: ${d.drawCalls} • triângulos: ${d.triangles}`,`Geometrias: ${d.geometries} • texturas: ${d.textures}`,`Materiais cache: ${d.visual.materials.immutable} • acertos: ${d.visual.materials.hits}`,`LOD: ${d.visual.lod.registered} • perto: ${d.visual.lod.near} • longe: ${d.visual.lod.far}`,`Contornos: ${d.visual.outlines.visible} visíveis • ${d.visual.outlines.hidden} distantes`,`NPCs: ${d.npcs} • veículos ativos: ${d.vehicles}`,`IA: ${d.aiTicks} ticks • trânsito: ${d.trafficTicks} ticks`,`Culling: ${d.culling.enabled} ativo • ${d.culling.bypassed} protegido • superfícies ${d.culling.criticalVisible}/${d.culling.criticalHidden} • dinâmicos ${d.culling.dynamicVisible}/${d.culling.dynamicHidden} • estáticos ${d.culling.staticRegistered} reg/${d.culling.staticCulled} ocultos • tráfego ${d.culling.trafficVisible} vis/${d.culling.trafficHidden} ocultos • GPU low ${d.culling.lowGpuSplitCells} células/${d.culling.lowGpuSplitTriangles} tri divididos`,`Avatar: schema V${d.avatar.stateVersion} • fallback ${d.avatar.fallbackActive?'ativo':'inativo'}`,`Modo: ${d.mode}${d.modeValid?'':' • CONFLITO '+d.modeConflicts.join(', ')}`,`Qualidade: ${qualityTier()} • DPR: ${renderer?.getPixelRatio?.().toFixed?.(2)||0}`,`Governor: escala ${d.governor.renderScale} • pressão ${d.governor.pressure}% • RAF ${d.governor.rafHz} Hz • sim ${d.governor.simulationHz} Hz`,`PWA instalada: ${d.pwaInstalled?'sim':'não'} • online: ${d.online?'sim':'não'}`,`Save: schema ${d.save.schema||'n/d'} • V${d.save.version}`,`Multiplayer: ${d.multiplayer.connected?'conectado':d.multiplayer.configured?'configurado/offline':'não configurado'}`,mp?`MP Core V2: protocolo ${mp.protocol} • peers ${mp.motionPeers} • buffer ${mp.bufferAvg.toFixed(1)}/${mp.bufferMax}`:'MP Core V2: indisponível',mp?`Rede V2: snapshot ${mp.snapshotMs} ms • jitter ${mp.jitterMs} ms • extrapolações ${mp.extrapolated} • correções ${mp.corrections}`:'',mp?`Autoridade: ${mp.isAuthority?'este aparelho':mp.authority||'aguardando'} • esporte ${mp.sport||'nenhum'} • host ${mp.sportHost||'-'}`:'',mp?`Dados estimados V2: ↑ ${(mp.bytesUp/1024).toFixed(1)} KB • ↓ ${(mp.bytesDown/1024).toFixed(1)} KB • writes ${mp.writes}`:'',`Navegador: ${navigator.userAgent}`].filter(Boolean).join('\n');}
+  function refreshTechnicalPanel(){if(!technicalPanelVisible)return;const panel=ensureTechnicalPanel(),d=runtimeDiagnostics(),mp=typeof multiplayerV2Diagnostics==='function'?multiplayerV2Diagnostics():null;panel.querySelector('[data-tech-data]').textContent=[`FPS: ${d.fps} • frame: ${d.frameMs} ms`,`Draw calls: ${d.drawCalls} • triângulos: ${d.triangles}`,`Geometrias: ${d.geometries} • texturas: ${d.textures}`,`Materiais cache: ${d.visual.materials.immutable} • acertos: ${d.visual.materials.hits}`,`LOD: ${d.visual.lod.registered} • perto: ${d.visual.lod.near} • longe: ${d.visual.lod.far}`,`Contornos: ${d.visual.outlines.visible} visíveis • ${d.visual.outlines.hidden} distantes`,`NPCs: ${d.npcs} • veículos ativos: ${d.vehicles}`,`IA: ${d.aiTicks} ticks • trânsito: ${d.trafficTicks} ticks`,`Culling: ${d.culling.enabled} ativo • ${d.culling.bypassed} protegido • superfícies ${d.culling.criticalVisible}/${d.culling.criticalHidden} • dinâmicos ${d.culling.dynamicVisible}/${d.culling.dynamicHidden} • estáticos ${d.culling.staticRegistered} reg/${d.culling.staticCulled} ocultos • tráfego ${d.culling.trafficVisible} vis/${d.culling.trafficHidden} ocultos • GPU low ${d.culling.lowGpuSplitCells} células/${d.culling.lowGpuSplitTriangles} tri divididos • veículo leve ${d.culling.vehicleLiteShown} (${d.culling.vehicleLiteTriangles} tri)`,`Avatar: schema V${d.avatar.stateVersion} • fallback ${d.avatar.fallbackActive?'ativo':'inativo'}`,`Modo: ${d.mode}${d.modeValid?'':' • CONFLITO '+d.modeConflicts.join(', ')}`,`Qualidade: ${qualityTier()} • DPR: ${renderer?.getPixelRatio?.().toFixed?.(2)||0}`,`Governor: escala ${d.governor.renderScale} • pressão ${d.governor.pressure}% • RAF ${d.governor.rafHz} Hz • sim ${d.governor.simulationHz} Hz`,`PWA instalada: ${d.pwaInstalled?'sim':'não'} • online: ${d.online?'sim':'não'}`,`Save: schema ${d.save.schema||'n/d'} • V${d.save.version}`,`Multiplayer: ${d.multiplayer.connected?'conectado':d.multiplayer.configured?'configurado/offline':'não configurado'}`,mp?`MP Core V2: protocolo ${mp.protocol} • peers ${mp.motionPeers} • buffer ${mp.bufferAvg.toFixed(1)}/${mp.bufferMax}`:'MP Core V2: indisponível',mp?`Rede V2: snapshot ${mp.snapshotMs} ms • jitter ${mp.jitterMs} ms • extrapolações ${mp.extrapolated} • correções ${mp.corrections}`:'',mp?`Autoridade: ${mp.isAuthority?'este aparelho':mp.authority||'aguardando'} • esporte ${mp.sport||'nenhum'} • host ${mp.sportHost||'-'}`:'',mp?`Dados estimados V2: ↑ ${(mp.bytesUp/1024).toFixed(1)} KB • ↓ ${(mp.bytesDown/1024).toFixed(1)} KB • writes ${mp.writes}`:'',`Navegador: ${navigator.userAgent}`].filter(Boolean).join('\n');}
   function toggleTechnicalPanel(force){technicalPanelVisible=typeof force==='boolean'?force:!technicalPanelVisible;const panel=ensureTechnicalPanel();panel.hidden=!technicalPanelVisible;if(technicalPanelVisible)refreshTechnicalPanel();}
   function initTechnicalPanel(){
     window.addEventListener('keydown',event=>{if(event.code==='F3'){event.preventDefault();toggleTechnicalPanel();}});
