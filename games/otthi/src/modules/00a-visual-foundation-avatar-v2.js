@@ -236,6 +236,9 @@
     const profile=visualFoundation.qualityProfile||visualQualityProfile(qualityTier?.()||'balanced');
     const position=new THREE.Vector3(),visited=new Set(),ancestorHidden=new Map();
     const maxDistanceSq=profile.outlineDistance*profile.outlineDistance;
+    // .13: no econômico outlineDistance=0, mas o passe ainda calculava
+    // matriz mundial de cada contorno (~82ms/20s). Esconder direto.
+    if(maxDistanceSq<=0){let v=0,h=0;for(const line of world.outlines){if(!line?.parent)continue;const keep=outlineBelongsToPlayer(line);line.visible=keep;if(keep)v++;else h++;}visualFoundation.outlineVisible=v;visualFoundation.outlineHidden=h;return;}
     function hiddenBranch(node){if(!node)return false;if(ancestorHidden.has(node))return ancestorHidden.get(node);const hidden=node.visible===false||hiddenBranch(node.parent);ancestorHidden.set(node,hidden);return hidden;}
     let visible=0,hidden=0;
     for(const line of world.outlines){

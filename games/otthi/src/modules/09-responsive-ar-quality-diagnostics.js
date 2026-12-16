@@ -450,7 +450,9 @@
   function applyLowGpuMaterials(force=false){
     if(!scene||!running)return;
     const now=performance.now();
-    if(!force&&now-lowGpu.lastPass<4000)return;
+    // .13: varrer a cena inteira a cada 4s custava ~87ms/20s no profile;
+    // superfície crítica nova é rara, no econômico 15s basta.
+    if(!force&&now-lowGpu.lastPass<(perf.mobile&&qualityTier()==='low'?15000:4000))return;
     lowGpu.lastPass=now;
     const split=perf.mobile&&qualityTier()==='low';
     const pendingSplit=[];
@@ -853,7 +855,7 @@
     }
     let built=0;
     for(const [key,group] of groups){
-      if(built>=3)break;
+      if(built>=1)break; // .13: merge de célula é hitch; 1/passe no econômico (era 3)
       if(group.records.length<4)continue;
       const mesh=buildStaticMergeGroup(group.records,group.material);
       if(!mesh)continue;
@@ -941,7 +943,7 @@
     perf.zoneRegisterMs=Math.round(performance.now()-started);
   }
   function updateZoneSleep(){
-    if(performance.now()-zoneSleep.registeredAt>12000)registerZoneSleepRoots();
+    if(performance.now()-zoneSleep.registeredAt>(qualityTier()==='low'?30000:12000))registerZoneSleepRoots(); // .13: re-registro varre a cena; 30s no econômico
     const tier=qualityTier();
     const range=!perf.mobile||worldFlightHorizon()?Infinity:tier==='low'?120:tier==='balanced'?230:Infinity;
     if(!Number.isFinite(range)){
@@ -1016,7 +1018,7 @@
   function updateVisualLOD(){
     // Objetos criados depois do freeze inicial (expansão do mundo, catálogo)
     // nunca entravam no culling estático: re-registra a cada 12s.
-    if(performance.now()-(perf.staticCullRegisteredAt||0)>12000)registerStaticDistanceCullObjects();
+    if(performance.now()-(perf.staticCullRegisteredAt||0)>(qualityTier()==='low'?30000:12000))registerStaticDistanceCullObjects(); // .13 idem
     applyLowGpuMaterials();
     updateStaticDistanceVisibility();
     updateStaticCellMerge();

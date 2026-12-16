@@ -1,20 +1,20 @@
 {
   "version": 705,
-  "build": "705.28.53-teste-muse.12",
+  "build": "705.28.53-teste-muse.13",
   "javascript": [
     {
       "file": "src/modules/00-runtime-foundation.js",
       "startLine": 4,
       "endLine": 49,
       "description": "Runtime, utilitários, versão, storage e chaves de migração",
-      "sha256Body": "94cd174695836c0df73febdef190d4bb0f8036bc8415d18b5c3af8ba150c316a"
+      "sha256Body": "60fea25ba391da7716684c03b6adc62d6f834cfe2061ecef7cf84ac5a194dd50"
     },
     {
       "file": "src/modules/00a-visual-foundation-avatar-v2.js",
       "startLine": 51,
       "endLine": 367,
       "description": "Registro central de assets, LOD gerenciado, orçamento visual e esquema de avatar V2",
-      "sha256Body": "4d9dbc331395aa90997968385f99008016603dcc28552dbf37e1faed4fb89a8a"
+      "sha256Body": "c138704481a3c26d5f6cbdb98d3cc67b808e21f4f21e874d0aee3ed87a80c7b2"
     },
     {
       "file": "src/modules/81-rio-wardrobe.js",
@@ -115,7 +115,7 @@
       "startLine": 1808,
       "endLine": 2074,
       "description": "Responsividade, AR, modos, qualidade, LOD e diagnóstico",
-      "sha256Body": "d61f6313d0ee81bbe376a09eb7028efa966af15fafd131535e3105b8d3303303"
+      "sha256Body": "94376ea0dafa3307abf0ece6c44ccafbe4c8b4233c04c443de2edc9e01ee078b"
     },
     {
       "file": "src/modules/10-player-skills.js",
@@ -520,7 +520,7 @@
       "startLine": 0,
       "endLine": 0,
       "description": "Frota completa brasileira e tráfego aéreo civil NPC",
-      "sha256Body": "4546a7193dea7e278da573c5e06eaa36da914ca63d6a2d9592cc9835fdb20592"
+      "sha256Body": "5e3211c473ba2bbad9bc676edaf0a0e457645de7d637bf134f395e5fa0c2d507"
     },
     {
       "file": "src/modules/56-city-coast-life.js",

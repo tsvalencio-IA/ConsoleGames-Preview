@@ -10,7 +10,13 @@
    // spread the 44 builds out instead of stacking one every 140ms while the
    // player is already fighting low FPS (measured merge/build ~39% of time).
    const lowTier=typeof qualityTier==='function'&&qualityTier()==='low';
-   completeTraffic.nextAt=performance.now()+(lowTier?700:140);
+   // .13 profile (Central, low, andando): construir os modelos do catálogo
+   // durante o jogo era o maior custo JS da simulação (~1,9s em 20s, mais
+   // que LOD+tráfego+NPC juntos). No econômico, espaçar 700ms->3,5s e adiar
+   // enquanto o FPS estiver no chão: o tráfego que já existe continua
+   // rodando, o catálogo completa aos poucos sem travar o passo.
+   if(lowTier&&typeof perf!=='undefined'&&perf.fps>0&&perf.fps<10&&completeTraffic.created.size>0){completeTraffic.nextAt=performance.now()+2000;return;}
+   completeTraffic.nextAt=performance.now()+(lowTier?3500:140);
    const main=ottoviasHighway();if(!main?.points?.length)return;
    const cityRoads=WORLD_LAYOUT_V704.highways.filter(h=>/city$/.test(h.id)&&h.points?.length>3),all=world.ottoviasTraffic||[];
    for(const[keyIndex,key]of completeTraffic.models.entries()){

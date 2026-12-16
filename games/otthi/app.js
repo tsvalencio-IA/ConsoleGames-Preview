@@ -8,7 +8,7 @@
   function regionalRouteVisible(){
     return false;
   }
-  const OTTHI_GAME_WEB_BUILD = '705.28.53-teste-muse.12';
+  const OTTHI_GAME_WEB_BUILD = '705.28.53-teste-muse.13';
   window.OTTHI_GAME_VERSION = 705;
   window.OTTHI_GAME_BUILD = OTTHI_GAME_WEB_BUILD;
   const OTTHI_INDEX_BUILD = document.documentElement?.dataset?.otthiBuild || '';
@@ -282,6 +282,9 @@
     const profile=visualFoundation.qualityProfile||visualQualityProfile(qualityTier?.()||'balanced');
     const position=new THREE.Vector3(),visited=new Set(),ancestorHidden=new Map();
     const maxDistanceSq=profile.outlineDistance*profile.outlineDistance;
+    // .13: no econômico outlineDistance=0, mas o passe ainda calculava
+    // matriz mundial de cada contorno (~82ms/20s). Esconder direto.
+    if(maxDistanceSq<=0){let v=0,h=0;for(const line of world.outlines){if(!line?.parent)continue;const keep=outlineBelongsToPlayer(line);line.visible=keep;if(keep)v++;else h++;}visualFoundation.outlineVisible=v;visualFoundation.outlineHidden=h;return;}
     function hiddenBranch(node){if(!node)return false;if(ancestorHidden.has(node))return ancestorHidden.get(node);const hidden=node.visible===false||hiddenBranch(node.parent);ancestorHidden.set(node,hidden);return hidden;}
     let visible=0,hidden=0;
     for(const line of world.outlines){
@@ -4598,7 +4601,9 @@
   function applyLowGpuMaterials(force=false){
     if(!scene||!running)return;
     const now=performance.now();
-    if(!force&&now-lowGpu.lastPass<4000)return;
+    // .13: varrer a cena inteira a cada 4s custava ~87ms/20s no profile;
+    // superfície crítica nova é rara, no econômico 15s basta.
+    if(!force&&now-lowGpu.lastPass<(perf.mobile&&qualityTier()==='low'?15000:4000))return;
     lowGpu.lastPass=now;
     const split=perf.mobile&&qualityTier()==='low';
     const pendingSplit=[];
@@ -5001,7 +5006,7 @@
     }
     let built=0;
     for(const [key,group] of groups){
-      if(built>=3)break;
+      if(built>=1)break; // .13: merge de célula é hitch; 1/passe no econômico (era 3)
       if(group.records.length<4)continue;
       const mesh=buildStaticMergeGroup(group.records,group.material);
       if(!mesh)continue;
@@ -5089,7 +5094,7 @@
     perf.zoneRegisterMs=Math.round(performance.now()-started);
   }
   function updateZoneSleep(){
-    if(performance.now()-zoneSleep.registeredAt>12000)registerZoneSleepRoots();
+    if(performance.now()-zoneSleep.registeredAt>(qualityTier()==='low'?30000:12000))registerZoneSleepRoots(); // .13: re-registro varre a cena; 30s no econômico
     const tier=qualityTier();
     const range=!perf.mobile||worldFlightHorizon()?Infinity:tier==='low'?120:tier==='balanced'?230:Infinity;
     if(!Number.isFinite(range)){
@@ -5164,7 +5169,7 @@
   function updateVisualLOD(){
     // Objetos criados depois do freeze inicial (expansão do mundo, catálogo)
     // nunca entravam no culling estático: re-registra a cada 12s.
-    if(performance.now()-(perf.staticCullRegisteredAt||0)>12000)registerStaticDistanceCullObjects();
+    if(performance.now()-(perf.staticCullRegisteredAt||0)>(qualityTier()==='low'?30000:12000))registerStaticDistanceCullObjects(); // .13 idem
     applyLowGpuMaterials();
     updateStaticDistanceVisibility();
     updateStaticCellMerge();
@@ -15780,7 +15785,13 @@ function precompile(T,renderer,scene,camera,timings){
    // spread the 44 builds out instead of stacking one every 140ms while the
    // player is already fighting low FPS (measured merge/build ~39% of time).
    const lowTier=typeof qualityTier==='function'&&qualityTier()==='low';
-   completeTraffic.nextAt=performance.now()+(lowTier?700:140);
+   // .13 profile (Central, low, andando): construir os modelos do catálogo
+   // durante o jogo era o maior custo JS da simulação (~1,9s em 20s, mais
+   // que LOD+tráfego+NPC juntos). No econômico, espaçar 700ms->3,5s e adiar
+   // enquanto o FPS estiver no chão: o tráfego que já existe continua
+   // rodando, o catálogo completa aos poucos sem travar o passo.
+   if(lowTier&&typeof perf!=='undefined'&&perf.fps>0&&perf.fps<10&&completeTraffic.created.size>0){completeTraffic.nextAt=performance.now()+2000;return;}
+   completeTraffic.nextAt=performance.now()+(lowTier?3500:140);
    const main=ottoviasHighway();if(!main?.points?.length)return;
    const cityRoads=WORLD_LAYOUT_V704.highways.filter(h=>/city$/.test(h.id)&&h.points?.length>3),all=world.ottoviasTraffic||[];
    for(const[keyIndex,key]of completeTraffic.models.entries()){
