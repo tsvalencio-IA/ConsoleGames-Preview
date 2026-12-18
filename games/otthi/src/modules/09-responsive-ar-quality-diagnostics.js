@@ -456,6 +456,30 @@
     lowGpu.lastPass=now;
     const split=perf.mobile&&qualityTier()==='low';
     const pendingSplit=[];
+    // .15: censo da .14 mediu 2.620 de 2.660 meshes visíveis (<=120m) em
+    // MeshStandardMaterial — PBR por fragmento em todo o cenário no
+    // econômico. Troca por Lambert em cache (cor/mapa/vertexColors/
+    // transparência preservados), restaura fora do low. SwiftShader da
+    // bancada não representa GPU de celular; o veredito é do aparelho.
+    if(!lowGpu.lambertCache)lowGpu.lambertCache=new Map();
+    let swapped=0;
+    scene.traverse(obj=>{
+      if(!obj.isMesh||Array.isArray(obj.material))return;
+      if(split){
+        if(obj.userData.otthiOrigMaterial)return;
+        const m=obj.material;
+        if(!m||(m.type!=='MeshStandardMaterial'&&m.type!=='MeshPhysicalMaterial'))return;
+        let lambert=lowGpu.lambertCache.get(m.uuid);
+        if(!lambert){
+          lambert=new THREE.MeshLambertMaterial({color:m.color?m.color.clone():0xffffff,map:m.map||null,vertexColors:!!m.vertexColors,transparent:!!m.transparent,opacity:m.opacity,alphaTest:m.alphaTest||0,side:m.side,emissive:m.emissive?m.emissive.clone():0x000000,emissiveIntensity:m.emissiveIntensity??1});
+          lowGpu.lambertCache.set(m.uuid,lambert);
+        }
+        obj.userData.otthiOrigMaterial=m;obj.material=lambert;swapped++;
+      }else if(obj.userData.otthiOrigMaterial){
+        obj.material=obj.userData.otthiOrigMaterial;delete obj.userData.otthiOrigMaterial;swapped++;
+      }
+    });
+    perf.lambertSwapped=swapped;
     scene.traverse(obj=>{
       if(obj.isMesh&&obj.userData?.criticalSurface===true){
         if(!lowGpu.criticalKnown.has(obj)){
@@ -855,7 +879,7 @@
     for(const rec of world.distanceCullObjects||[]){
       const obj=rec.obj;
       if(!obj.isMesh||obj.userData.otthiMergedStatic)continue;
-      if(Math.hypot(focus.x-rec.x,focus.z-rec.z)>176)continue;
+      if(Math.hypot(focus.x-rec.x,focus.z-rec.z)>150)continue; // .15: célula só é visível até 105+r; fundir além disso é hitch sem desenho
       const material=Array.isArray(obj.material)?null:obj.material;
       if(!material||material.transparent||material.alphaTest>0)continue;
       if(material.vertexColors&&!obj.geometry.attributes.color)continue;
@@ -868,8 +892,8 @@
     }
     let built=0;
     for(const [key,group] of groups){
-      if(built>=1)break; // .13: merge de célula é hitch; 1/passe no econômico (era 3)
-      if(group.records.length<4)continue;
+      if(built>=2)break; // .15: 2 células/passe (grupo pequeno, limiar 2) — .13 era 1
+      if(group.records.length<2)continue; // .15: limiar 4->2; par do mesmo material/célula já economiza 1 draw call
       const mesh=buildStaticMergeGroup(group.records,group.material);
       if(!mesh)continue;
       let x=0,z=0;for(const rec of group.records){x+=rec.x;z+=rec.z;}
@@ -1050,12 +1074,43 @@
     }
   }
 
+  // .15: censo do que está na cadeia visível por tipo de material, só sob
+  // demanda no diagnóstico (cache 5s). Profile da .14: ~300 draw calls e
+  // 74,7% do tempo em raster no SwiftShader — sem saber a composição dos
+  // desenhos, o próximo corte seria chute.
+  const drawCensusCache={at:0,data:null};
+  function drawCensus(){
+    if(drawCensusCache.data&&performance.now()-drawCensusCache.at<5000)return drawCensusCache.data;
+    const byType={},focus=typeof otGamesFocus==='function'?otGamesFocus():player;
+    let meshes=0,triangles=0,transparent=0;
+    if(worldGroup){
+      const stack=[[worldGroup,true]];
+      while(stack.length){
+        const [node,parentVisible]=stack.pop();
+        const visible=parentVisible&&node.visible!==false;
+        if(visible&&node.isMesh&&node.geometry){
+          const d=Math.hypot(focus.x-node.matrixWorld.elements[12],focus.z-node.matrixWorld.elements[14]);
+          if(d<=120){
+            const tri=Math.round((node.geometry.index?node.geometry.index.count:node.geometry.attributes.position?.count||0)/3);
+            const type=Array.isArray(node.material)?'multi':(node.material?.type||'?');
+            const rec=byType[type]||(byType[type]={meshes:0,triangles:0});
+            rec.meshes++;rec.triangles+=tri;meshes++;triangles+=tri;
+            if(node.material?.transparent)transparent++;
+          }
+        }
+        for(const child of node.children||[])stack.push([child,visible]);
+      }
+    }
+    drawCensusCache.at=performance.now();
+    drawCensusCache.data={meshes,triangles,transparent,byType};
+    return drawCensusCache.data;
+  }
   let technicalPanel=null,technicalPanelVisible=false,technicalPanelTapCount=0,technicalPanelTapTimer=0;
   function pwaInstalled(){return matchMedia('(display-mode: standalone)').matches||navigator.standalone===true;}
   function activeVehicleCount(){return world.vehicles.filter(v=>v?.group?.visible!==false).length+world.buses.filter(v=>v?.group?.visible!==false).length+world.policeCars.filter(v=>v?.group?.visible!==false).length+world.fireTrucks.filter(v=>v?.group?.visible!==false).length+world.ambulances.filter(v=>v?.group?.visible!==false).length;}
   function runtimeDiagnostics(){
     const mode=auditPlayerMode('diagnostics'),render=renderer?.info?.render||{},memory=renderer?.info?.memory||{};
-    return{version:APP_VERSION,running,paused,mode:mode.state,modeValid:mode.valid,modeConflicts:mode.conflicts,fps:+perf.fps.toFixed(1),frameMs:+(1000/Math.max(1,perf.fps)).toFixed(1),drawCalls:Number(render.calls||0),triangles:Number(render.triangles||0),geometries:Number(memory.geometries||0),textures:Number(memory.textures||0),npcs:world.npcs.length,vehicles:activeVehicleCount(),aiTicks:perf.aiTicks,trafficTicks:perf.trafficTicks,governor:performanceGovernorState(),nearBand:nearBandCensus(),culling:{enabled:perf.cullingEnabled,bypassed:perf.cullingBypassed,total:world.staticRenderObjects||0,criticalVisible:perf.criticalVisible,criticalHidden:perf.criticalHidden,dynamicVisible:perf.dynamicVisible,dynamicHidden:perf.dynamicHidden,staticRegistered:perf.staticCullRegistered||0,staticCulled:perf.staticCulled||0,trafficVisible:perf.trafficVisible||0,trafficHidden:perf.trafficHidden||0,matrixFrozen:perf.matrixFrozen||0,matrixFrozenGroups:perf.matrixFrozenGroups||0,vehicleDetailHidden:perf.vehicleDetailHidden||0,vehicleDetailShown:perf.vehicleDetailShown||0,vehicleLiteShown:perf.vehicleLiteShown||0,vehicleLiteTriangles:perf.vehicleLiteTriangles||0,vehicleLiteBuilds:vehicleLite.builds,vehicleLiteBuildMs:vehicleLite.buildMs,vehicleLiteCacheHits:vehicleLite.cacheHits,lowGpuSplitCells:perf.lowGpuSplitCells||0,lowGpuSplitTriangles:perf.lowGpuSplitTriangles||0,staticMergeCells:perf.staticMergeCells||0,staticMergeMeshes:perf.staticMergeMeshes||0,staticMergeTriangles:perf.staticMergeTriangles||0,zoneRoots:perf.zoneRoots||0,zoneRootObjects:perf.zoneRootObjects||0,zoneSleeping:perf.zoneSleeping||0,zoneSleepObjects:perf.zoneSleepObjects||0,zoneRegisterMs:perf.zoneRegisterMs||0,zoneHouseSleeping:perf.zoneHouseSleeping||0},visual:visualFoundationDiagnostics(),avatar:avatarFoundationDiagnostics(),pwaInstalled:pwaInstalled(),online:navigator.onLine,browser:navigator.userAgent,save:{version:state.version,lastSaved:Number(state.lastSaved||0),database:window.OTTHOS_DB?.name||'',schema:window.OTTHOS_DB?.schema||0},multiplayer:window.OTTHOS_RTDB?.status?.()||{configured:false,connected:false}};
+    return{version:APP_VERSION,running,paused,mode:mode.state,modeValid:mode.valid,modeConflicts:mode.conflicts,fps:+perf.fps.toFixed(1),frameMs:+(1000/Math.max(1,perf.fps)).toFixed(1),drawCalls:Number(render.calls||0),triangles:Number(render.triangles||0),geometries:Number(memory.geometries||0),textures:Number(memory.textures||0),npcs:world.npcs.length,vehicles:activeVehicleCount(),aiTicks:perf.aiTicks,trafficTicks:perf.trafficTicks,governor:performanceGovernorState(),nearBand:nearBandCensus(),drawCensus:drawCensus(),culling:{enabled:perf.cullingEnabled,bypassed:perf.cullingBypassed,total:world.staticRenderObjects||0,criticalVisible:perf.criticalVisible,criticalHidden:perf.criticalHidden,dynamicVisible:perf.dynamicVisible,dynamicHidden:perf.dynamicHidden,staticRegistered:perf.staticCullRegistered||0,staticCulled:perf.staticCulled||0,trafficVisible:perf.trafficVisible||0,trafficHidden:perf.trafficHidden||0,matrixFrozen:perf.matrixFrozen||0,matrixFrozenGroups:perf.matrixFrozenGroups||0,vehicleDetailHidden:perf.vehicleDetailHidden||0,vehicleDetailShown:perf.vehicleDetailShown||0,vehicleLiteShown:perf.vehicleLiteShown||0,vehicleLiteTriangles:perf.vehicleLiteTriangles||0,vehicleLiteBuilds:vehicleLite.builds,vehicleLiteBuildMs:vehicleLite.buildMs,vehicleLiteCacheHits:vehicleLite.cacheHits,lowGpuSplitCells:perf.lowGpuSplitCells||0,lowGpuSplitTriangles:perf.lowGpuSplitTriangles||0,staticMergeCells:perf.staticMergeCells||0,staticMergeMeshes:perf.staticMergeMeshes||0,staticMergeTriangles:perf.staticMergeTriangles||0,zoneRoots:perf.zoneRoots||0,zoneRootObjects:perf.zoneRootObjects||0,zoneSleeping:perf.zoneSleeping||0,zoneSleepObjects:perf.zoneSleepObjects||0,zoneRegisterMs:perf.zoneRegisterMs||0,zoneHouseSleeping:perf.zoneHouseSleeping||0},visual:visualFoundationDiagnostics(),avatar:avatarFoundationDiagnostics(),pwaInstalled:pwaInstalled(),online:navigator.onLine,browser:navigator.userAgent,save:{version:state.version,lastSaved:Number(state.lastSaved||0),database:window.OTTHOS_DB?.name||'',schema:window.OTTHOS_DB?.schema||0},multiplayer:window.OTTHOS_RTDB?.status?.()||{configured:false,connected:false}};
   }
   function ensureTechnicalPanel(){
     if(technicalPanel)return technicalPanel;const style=document.createElement('style');style.id='otthosTechnicalPanelStyle';style.textContent='.otthos-tech-panel{position:fixed;z-index:100000;right:max(8px,env(safe-area-inset-right));top:max(8px,env(safe-area-inset-top));width:min(330px,calc(100vw - 16px));max-height:calc(100vh - 16px);overflow:auto;padding:12px;border:1px solid rgba(116,220,255,.65);border-radius:14px;background:rgba(4,13,25,.94);color:#eaf8ff;font:700 12px/1.45 ui-monospace,SFMono-Regular,Consolas,monospace;box-shadow:0 16px 45px rgba(0,0,0,.45);backdrop-filter:blur(10px)}.otthos-tech-panel[hidden]{display:none!important}.otthos-tech-panel header{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px}.otthos-tech-panel h2{font:900 14px/1.2 system-ui,sans-serif;margin:0}.otthos-tech-panel button{border:0;border-radius:8px;background:#dff7ff;color:#082032;padding:5px 9px;font-weight:900}.otthos-tech-panel pre{white-space:pre-wrap;word-break:break-word;margin:0;color:#c9edff}';document.head.appendChild(style);technicalPanel=document.createElement('aside');technicalPanel.className='otthos-tech-panel';technicalPanel.hidden=true;technicalPanel.setAttribute('aria-label','Painel técnico OTTHOS');technicalPanel.innerHTML='<header><h2>OTTHI • diagnóstico V702</h2><button type="button" data-tech-close>Fechar</button></header><pre data-tech-data></pre>';document.body.appendChild(technicalPanel);technicalPanel.querySelector('[data-tech-close]').onclick=()=>toggleTechnicalPanel(false);return technicalPanel;
