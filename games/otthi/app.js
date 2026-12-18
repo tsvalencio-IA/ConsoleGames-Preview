@@ -8,7 +8,7 @@
   function regionalRouteVisible(){
     return false;
   }
-  const OTTHI_GAME_WEB_BUILD = '705.28.53-teste-muse.13';
+  const OTTHI_GAME_WEB_BUILD = '705.28.53-teste-muse.14';
   window.OTTHI_GAME_VERSION = 705;
   window.OTTHI_GAME_BUILD = OTTHI_GAME_WEB_BUILD;
   const OTTHI_INDEX_BUILD = document.documentElement?.dataset?.otthiBuild || '';
@@ -4780,12 +4780,12 @@
     const paint=bodyParts.find(o=>o.name==='paint');
     return bodyParts.map(o=>o.geometry?.uuid||'').join('|')+'#'+(paint?.material?.color?.getHexString?.()||'');
   }
-  function buildVehicleLiteBody(group,bodyParts){
-    const cacheKey=vehicleLiteCacheKey(bodyParts);
+  function buildVehicleLiteBody(group,bodyParts,cellSize=.075){
+    const cacheKey=vehicleLiteCacheKey(bodyParts)+'@'+cellSize;
     const cached=vehicleLite.bodyGeometries.get(cacheKey);
     if(cached){
       vehicleLite.cacheHits++;
-      if(!vehicleLite.material)vehicleLite.material=new THREE.MeshStandardMaterial({vertexColors:true,roughness:.55,metalness:.18,side:THREE.DoubleSide});
+      if(!vehicleLite.material)vehicleLite.material=new THREE.MeshLambertMaterial({vertexColors:true,side:THREE.DoubleSide});
       const mesh=new THREE.Mesh(cached,vehicleLite.material);
       mesh.name='vehicle-lite-body';mesh.castShadow=false;mesh.receiveShadow=true;
       mesh.userData.otthiVehicleLite=true;
@@ -4793,10 +4793,14 @@
       return mesh;
     }
     const buildStarted=performance.now();
-    // Decimação por cluster: vértices na mesma célula de 7,5cm colapsam no
+    // Decimação por cluster: vértices na mesma célula colapsam no
     // centroide; triângulo degenerado cai. Normal original do 1º vértice do
     // cluster preserva o sombreamento aproximado da silhueta.
-    const cell=.075,clusters=new Map(),positions=[],normals=[],colors=[];
+    // .14: profile da .13 (Central, econômico, andando) mediu o corpo leve
+    // como 34k dos 47,8k triângulos desenhados (71%) — 5,6k/car com célula
+    // de 7,5cm ainda é detalhe de perto pra carro longe. No econômico:
+    // 12cm perto, 18cm além de 18m; material Lambert no lugar do Standard.
+    const cell=cellSize,clusters=new Map(),positions=[],normals=[],colors=[];
     const clusterOf=(x,y,z,nx,ny,nz)=>{
       const key=Math.round(x/cell)+'_'+Math.round(y/cell)+'_'+Math.round(z/cell);
       let rec=clusters.get(key);
@@ -4834,7 +4838,7 @@
     geo.computeBoundingSphere();
     vehicleLite.bodyGeometries.set(cacheKey,geo);
     vehicleLite.builds++;vehicleLite.buildMs+=Math.round(performance.now()-buildStarted);vehicleLite.lastBuildAt=performance.now();
-    if(!vehicleLite.material)vehicleLite.material=new THREE.MeshStandardMaterial({vertexColors:true,roughness:.55,metalness:.18,side:THREE.DoubleSide});
+    if(!vehicleLite.material)vehicleLite.material=new THREE.MeshLambertMaterial({vertexColors:true,side:THREE.DoubleSide});
     const mesh=new THREE.Mesh(geo,vehicleLite.material);
     mesh.name='vehicle-lite-body';
     mesh.castShadow=false;mesh.receiveShadow=true;
@@ -4884,11 +4888,20 @@
       // FPS já está baixo); reaproveitar geometria do cache é barato e não
       // espera. Sem isso a fila de builds da .11 comia o ganho do corte.
       const liteCooldown=perf.fps>0&&perf.fps<12?4000:2000;
-      if(wantLite&&!group.userData.otthiLiteMesh&&vehicleLite.buildsThisPass<1
+      const liteCell=tier==='low'?(dist>18?.18:.12):.075;
+      const liteKey=vehicleLiteCacheKey(group.userData.otthiLiteBodyParts)+'@'+liteCell;
+      if(wantLite&&group.userData.otthiLiteCell!==liteCell&&vehicleLite.buildsThisPass<1
         &&(performance.now()-vehicleLite.lastBuildAt>=liteCooldown
-          ||vehicleLite.bodyGeometries.has(vehicleLiteCacheKey(group.userData.otthiLiteBodyParts)))){
+          ||vehicleLite.bodyGeometries.has(liteKey))){
         vehicleLite.buildsThisPass++;
-        group.userData.otthiLiteMesh=buildVehicleLiteBody(group,group.userData.otthiLiteBodyParts);
+        const built=buildVehicleLiteBody(group,group.userData.otthiLiteBodyParts,liteCell);
+        if(built){
+          if(group.userData.otthiLiteMesh&&group.userData.otthiLiteMesh!==built){
+            group.userData.otthiLiteMesh.geometry=built.geometry;
+            built.parent?.remove(built);
+          }else group.userData.otthiLiteMesh=built;
+          group.userData.otthiLiteCell=liteCell;
+        }
       }
       const liteActive=wantLite&&!!group.userData.otthiLiteMesh;
       if(group.userData.otthiLiteMesh)group.userData.otthiLiteMesh.visible=liteActive;
