@@ -15,7 +15,7 @@
   function regionalRouteVisible(){
     return false;
   }
-  const OTTHI_GAME_WEB_BUILD = '705.28.54-teste-muse.20-ceia';
+  const OTTHI_GAME_WEB_BUILD = '705.28.54-teste-muse.21-visual';
   // .17 MODO LEVE COM CONTA: flag global da sessão. Ligada só pelo botão
   // "JOGAR LEVE (COM CONTA)"; entra com a conta do jogador e outro jogador
   // pode entrar na sala (presença/ghost). Não grava em save nem muda a

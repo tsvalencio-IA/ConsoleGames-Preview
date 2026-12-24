@@ -1,13 +1,13 @@
 {
   "version": 705,
-  "build": "705.28.54-teste-muse.20-ceia",
+  "build": "705.28.54-teste-muse.21-visual",
   "javascript": [
     {
       "file": "src/modules/00-runtime-foundation.js",
       "startLine": 4,
       "endLine": 49,
       "description": "Runtime, utilitários, versão, storage e chaves de migração",
-      "sha256Body": "1415c926b0139b1edea6834e769c51e12eda7e73722dd11839becaaa29ac1585"
+      "sha256Body": "8cd6fafb1cfd829a55b35deaac0e545508500f81dc85c3c678ba860701fdb908"
     },
     {
       "file": "src/modules/00a-visual-foundation-avatar-v2.js",
@@ -115,7 +115,7 @@
       "startLine": 1808,
       "endLine": 2074,
       "description": "Responsividade, AR, modos, qualidade, LOD e diagnóstico",
-      "sha256Body": "5e7d4f26fbc6773dd30392f8086cd7aa31b1ed85bf3e31b348d500a4fd4fb86d"
+      "sha256Body": "a6ea569ce3d985f9d33ca8bf76b35720702a07b2ed0f221e30e84efb9441735d"
     },
     {
       "file": "src/modules/10-player-skills.js",
@@ -248,7 +248,7 @@
       "startLine": 4495,
       "endLine": 4635,
       "description": "Three.js, qualidade, viewport, resize, posição segura e colisões",
-      "sha256Body": "79df1b604f79d374d7b89b5b07960c70b401885e8891a469dae14fbb0670f639"
+      "sha256Body": "e6d2e2c23559b95c8d28367c8e70c027b6c2af2f21c9179ca85d338bbda4f910"
     },
     {
       "file": "src/modules/26-input-player-physics.js",
@@ -576,7 +576,7 @@
       "startLine": 0,
       "endLine": 0,
       "description": "Cordilheira, neve, mata e trilha conectadas ao mundo",
-      "sha256Body": "2f1dc3a5d1f1081fc9c4daf8fada48ee0f9064258a3d7273c203c7a67c2cb7d3"
+      "sha256Body": "7c5c18b30861039e93d8032308a62932da5a64b421b4b5661db5683905e35e97"
     },
     {
       "file": "src/modules/65-civil-community.js",

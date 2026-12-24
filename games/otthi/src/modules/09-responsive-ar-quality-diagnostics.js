@@ -152,7 +152,7 @@
     tier:initialAutoTier, sessionTier:initialAutoTier, fps:60, frameAcc:0, frameCount:0, sampleMs:0, lastNow:performance.now(),
     lowSamples:0, highSamples:0, recommendationSamples:0, aiAcc:0, trafficAcc:0, cloudAcc:0, lodAcc:0, uiAcc:0, panelAcc:0, modeAuditAcc:0, renderAcc:0, renderedFrames:0, aiTicks:0, trafficTicks:0, mobile:matchMedia('(pointer:coarse)').matches,
     appliedTier:'',appliedDpr:0,recommendation:initialAutoTier,lastRecommendationSaved:0,lastRenderW:0,lastRenderH:0,resizeTimer:0,cullingEnabled:0,cullingBypassed:0,criticalVisible:0,criticalHidden:0,dynamicVisible:0,dynamicHidden:0,
-    renderScale:1,renderScaleMin:.4,renderScaleMax:1,governorPressure:0,governorRecoveries:0,governorProtections:0,governorReason:'boot',
+    renderScale:1,renderScaleMin:.70,renderScaleMax:1,governorPressure:0,governorRecoveries:0,governorProtections:0,governorReason:'boot',
     cameraAcc:0,loopAcc:0,rafHz:60,rafSampleAcc:0,rafFrames:0,simulationHz:0,simulationFrames:0,simulationSampleAcc:0
   };
   const distanceCullPosition=new THREE.Vector3(),distanceCullScale=new THREE.Vector3();
@@ -240,15 +240,17 @@
   }
   function targetDpr(){
     const tier=qualityTier(),mobile=perf.mobile;
-    // Perfis manuais legados permanecem disponíveis exatamente como antes.
-    if(requestedQuality()!=='auto'){
-      if(tier==='high')return mobile?1.0:1.35;
-      if(tier==='low') return (mobile?.50:.72)*clamp(Number(perf.renderScale||1),perf.renderScaleMin,1);
-      return mobile?.72:1.08;
+    const scale=clamp(Number(perf.renderScale||1),perf.renderScaleMin,1);
+    // CSS-pixel floor: never render a phone at 0.20–0.28 pixels per CSS pixel.
+    // AA protects thin road signs and model edges; the governor only scales the buffer.
+    if(mobile){
+      if(requestedQuality()==='high')return 1.25;
+      if(requestedQuality()==='low')return Math.max(.85,1.0*scale);
+      return Math.max(.85,1.12*scale);
     }
-    // Automático R16.8.1 preserva o perfil visual equilibrado e regula somente a resolução interna.
-    const autoScale=clamp(Number(perf.renderScale||1),perf.renderScaleMin,perf.renderScaleMax),base=mobile?.70:1.08;
-    return base*autoScale;
+    if(requestedQuality()==='high')return 1.35;
+    if(requestedQuality()==='low')return Math.max(.72,.90*scale);
+    return 1.08*scale;
   }
   function applyAdaptiveRenderSettings(force=false){
     if(!renderer)return;
@@ -258,12 +260,7 @@
     // No automático móvel a iluminação-base não muda: o governor reduz custo por resolução, não por "empobrecer" a cena.
     renderer.toneMappingExposure=requestedQuality()==='auto'&&perf.mobile?.94:tier==='high'?.98:tier==='balanced'?.94:.92;
     if(sunLight){if(!perf.appliedTier){const size=tier==='high'?(perf.mobile?1024:1536):tier==='balanced'?768:512;sunLight.shadow.mapSize.set(size,size);}sunLight.castShadow=tier==='high'&&!perf.mobile;}
-    if(perf.mobile&&camera&&!worldFlightHorizon()){
-      const far=tier==='low'?320:tier==='balanced'?480:700;
-      if(camera.far!==far){camera.far=far;camera.updateProjectionMatrix();}
-      const weather=typeof rioClimate==='undefined'?'clear':rioClimate.kind;
-      if(scene?.fog&&weather==='clear'){const fogNear=tier==='low'?105:tier==='balanced'?165:210,fogFar=tier==='low'?300:tier==='balanced'?450:520;if(scene.fog.near!==fogNear||scene.fog.far!==fogFar){scene.fog.near=fogNear;scene.fog.far=fogFar;}}
-    }
+    // Keep the original 1200-unit ground horizon; flight extension/restoration remains separate.
     applyVisualQualityBudget(tier);try{if(worldGroup)lockStableSceneVisibility();}catch{}
     perf.appliedTier=tier;document.body.dataset.renderTier=tier;document.body.dataset.renderGovernor=String(Math.round((perf.renderScale||1)*100));scheduleStableResize(80,true);
   }
@@ -286,7 +283,7 @@
       // Proteção normal atua na resolução interna. LOW visual fica reservado para colapso real de desempenho.
       performanceGovernorProtect('fps-pressure',perf.fps<target*.7?1.5:1);perf.lowSamples=0;
       if(perf.fps<severeFps&&(perf.fps<16||perf.renderScale<=perf.renderScaleMin+.15)&&perf.sessionTier!=='low'){
-        perf.sessionTier=perf.mobile?'low':perf.sessionTier==='high'?'balanced':'low';applyAdaptiveRenderSettings(true);lockStableSceneVisibility();
+        perf.sessionTier=perf.mobile?'balanced':perf.sessionTier==='high'?'balanced':'low';applyAdaptiveRenderSettings(true);lockStableSceneVisibility();
       }
     }else if(perf.highSamples>=7){
       if(perf.sessionTier==='low')perf.sessionTier='balanced';
@@ -299,9 +296,9 @@
   function performanceDistanceRanges(){
     const tier=qualityTier(),mobile=perf.mobile;
     if(mobile){
-      if(tier==='low')return{critical:44,npc:28,resource:44,enemy:40,crystal:46,animal:30,vehicle:44};
+      if(tier==='low')return{critical:52,npc:42,resource:54,enemy:50,crystal:58,animal:48,vehicle:92};
       if(tier==='high')return{critical:104,npc:82,resource:98,enemy:92,crystal:104,animal:86,vehicle:190};
-      return{critical:64,npc:50,resource:64,enemy:58,crystal:70,animal:54,vehicle:92};
+      return{critical:74,npc:62,resource:76,enemy:70,crystal:82,animal:66,vehicle:140};
     }
     if(tier==='low')return{critical:88,npc:68,resource:84,enemy:80,crystal:90,animal:74,vehicle:130};
     if(tier==='high')return{critical:175,npc:130,resource:155,enemy:145,crystal:165,animal:135,vehicle:300};
@@ -332,36 +329,12 @@
   }
   function updateCriticalSurfaceDistanceVisibility(){
     const focus=typeof otGamesFocus==='function'?otGamesFocus():player;
-    const flightRange=worldFlightHorizon(),range=flightRange||Math.max(performanceDistanceRanges().critical,typeof soloLight!=='undefined'&&soloLight?125:0),visited=new Set();let visible=0,hidden=0;
+    const flightRange=worldFlightHorizon(),range=flightRange||performanceDistanceRanges().critical,visited=new Set();let visible=0,hidden=0;
     for(const mesh of world.criticalSurfaces||[]){
       if(!mesh?.parent)continue;
-      if(mesh.userData?.otthiSplitCells||mesh.userData?.otthiMergedStatic){mesh.visible=false;hidden++;continue;}
       if(mesh.userData?.alwaysVisible===true||Number(mesh.renderOrder||0)>=900){mesh.visible=true;visible++;continue;}
       let radius=0;
       try{if(mesh.geometry&&!mesh.geometry.boundingSphere)mesh.geometry.computeBoundingSphere();radius=Number(mesh.geometry?.boundingSphere?.radius||0);const matrix=visualWorldMatrix(mesh,visited);distanceCullPosition.copy(mesh.geometry?.boundingSphere?.center||distanceCullPosition.set(0,0,0)).applyMatrix4(matrix);distanceCullScale.setFromMatrixScale(matrix);radius*=Math.max(Math.abs(distanceCullScale.x)||1,Math.abs(distanceCullScale.y)||1,Math.abs(distanceCullScale.z)||1);}catch{mesh.visible=true;visible++;continue;}
-      // Superfície gigante (oceano 28,7k tri, praia): distância pelo ponto
-      // mais próximo da caixa, não centro-raio — centro-raio nunca escondia
-      // o oceano, desenhado todo frame mesmo do Central. Alcance = fog/far,
-      // pra não pipocar antes de ser visível.
-      if(radius>170&&mesh.geometry){
-        try{
-          if(!mesh.geometry.boundingBox)mesh.geometry.computeBoundingBox();
-          const bb=mesh.geometry.boundingBox,matrix=visualWorldMatrix(mesh,visited);
-          let minX=Infinity,maxX=-Infinity,minZ=Infinity,maxZ=-Infinity;
-          for(const cx of[bb.min.x,bb.max.x])for(const cz of[bb.min.z,bb.max.z]){
-            distanceCullPosition.set(cx,0,cz).applyMatrix4(matrix);
-            minX=Math.min(minX,distanceCullPosition.x);maxX=Math.max(maxX,distanceCullPosition.x);
-            minZ=Math.min(minZ,distanceCullPosition.z);maxZ=Math.max(maxZ,distanceCullPosition.z);
-          }
-          const dx=Math.max(minX-focus.x,0,focus.x-maxX),dz=Math.max(minZ-focus.z,0,focus.z-maxZ);
-          const tierReach=qualityTier()==='low'?300:qualityTier()==='balanced'?450:520;
-          const reach=flightRange||Math.max(range,tierReach);
-          const showGiant=Math.hypot(dx,dz)<=reach+(mesh.userData.otthiDistanceCulled?0:24);
-          mesh.visible=showGiant;mesh.frustumCulled=false;mesh.userData.otthiDistanceCulled=!showGiant;
-          if(showGiant)visible++;else hidden++;
-          continue;
-        }catch{mesh.visible=true;visible++;continue;}
-      }
       const d=Math.hypot(focus.x-distanceCullPosition.x,focus.z-distanceCullPosition.z),margin=mesh.userData.otthiDistanceCulled?0:Math.max(12,range*.15),show=!Number.isFinite(d)||!Number.isFinite(radius)||d<=range+Math.max(1,radius)+margin;
       mesh.visible=show;mesh.frustumCulled=!!flightRange&&mesh.isMesh&&!mesh.isInstancedMesh&&!mesh.isSkinnedMesh&&Number.isFinite(radius)&&radius<=170;mesh.userData.otthiDistanceCulled=!show;if(show)visible++;else hidden++;
     }
@@ -482,53 +455,10 @@
     return true;
   }
   function applyLowGpuMaterials(force=false){
-    if(!scene||(!running&&!force))return;
-    const now=performance.now();
-    // .13: varrer a cena inteira a cada 4s custava ~87ms/20s no profile;
-    // superfície crítica nova é rara, no econômico 15s basta.
-    if(!force&&lowGpu.lastPass>0&&now-lowGpu.lastPass<(soloLight?60000:perf.mobile&&qualityTier()==='low'?15000:4000))return;
-    lowGpu.lastPass=now;
-    const split=perf.mobile&&qualityTier()==='low';
-    const pendingSplit=[];
-    // .15: censo da .14 mediu 2.620 de 2.660 meshes visíveis (<=120m) em
-    // MeshStandardMaterial — PBR por fragmento em todo o cenário no
-    // econômico. Troca por Lambert em cache (cor/mapa/vertexColors/
-    // transparência preservados), restaura fora do low. SwiftShader da
-    // bancada não representa GPU de celular; o veredito é do aparelho.
-    if(!lowGpu.lambertCache)lowGpu.lambertCache=new Map();
-    let swapped=0;
-    scene.traverse(obj=>{
-      if(!obj.isMesh||Array.isArray(obj.material))return;
-      if(split){
-        if(obj.userData.otthiOrigMaterial)return;
-        const m=obj.material;
-        if(!m||(m.type!=='MeshStandardMaterial'&&m.type!=='MeshPhysicalMaterial'))return;
-        let lambert=lowGpu.lambertCache.get(m.uuid);
-        if(!lambert){
-          lambert=new THREE.MeshLambertMaterial({color:m.color?m.color.clone():0xffffff,map:m.map||null,vertexColors:!!m.vertexColors,transparent:!!m.transparent,opacity:m.opacity,alphaTest:m.alphaTest||0,side:m.side,emissive:m.emissive?m.emissive.clone():0x000000,emissiveIntensity:m.emissiveIntensity??1});
-          // A simplificação de iluminação não pode remover o deslocamento de
-          // profundidade das faixas, fachadas e texturas em camadas.
-          for(const key of ['polygonOffset','polygonOffsetFactor','polygonOffsetUnits','depthTest','depthWrite','depthFunc','colorWrite','blending','blendSrc','blendDst','blendEquation','blendSrcAlpha','blendDstAlpha','blendEquationAlpha','premultipliedAlpha','alphaMap','aoMap','aoMapIntensity','lightMap','lightMapIntensity','emissiveMap','fog','shadowSide','dithering','wireframe'])if(key in m&&key in lambert)lambert[key]=m[key];
-          lambert.needsUpdate=true;
-          lowGpu.lambertCache.set(m.uuid,lambert);
-        }
-        obj.userData.otthiOrigMaterial=m;obj.material=lambert;swapped++;
-      }else if(obj.userData.otthiOrigMaterial){
-        obj.material=obj.userData.otthiOrigMaterial;delete obj.userData.otthiOrigMaterial;swapped++;
-      }
-    });
-    perf.lambertSwapped=swapped;
-    scene.traverse(obj=>{
-      if(obj.isMesh&&obj.userData?.criticalSurface===true){
-        if(!lowGpu.criticalKnown.has(obj)){
-          lowGpu.criticalKnown.add(obj);
-          if(!(world.criticalSurfaces||[]).includes(obj))world.criticalSurfaces.push(obj);
-        }
-        if(split&&!obj.userData.otthiSplitCells)pendingSplit.push(obj);
-      }
-    });
-    for(const mesh of pendingSplit)splitGiantSurfaceCells(mesh);
-    perf.lowGpuSplitCells=lowGpu.splitCells;perf.lowGpuSplitTriangles=lowGpu.splitTriangles;
+    // Restore the official material pipeline. Never substitute PBR materials
+    // or split terrain in live rendering; authored texture, alpha, depth and
+    // lighting behavior remain identical in every quality mode.
+    perf.lambertSwapped=0;perf.lowGpuSplitCells=0;perf.lowGpuSplitTriangles=0;
   }
   function lockStableSceneVisibility(){
     applyLowGpuMaterials();
@@ -541,17 +471,12 @@
   function configureHiddenWorldTransforms(){
     const prototype=THREE.Object3D.prototype;if(prototype.updateMatrixWorld.otthiHiddenBranches)return;
     const original=prototype.updateMatrixWorld,pending=new WeakSet();
+    let sceneTraversal=0;
     function updateVisibleWorldMatrices(force){
-      // Hidden groups still simulate. Their world matrices are calculated on
-      // demand by updateWorldMatrix/getWorldPosition, or refreshed in full on
-      // reappearance. Traversing every hidden dealership/house/NPC on every
-      // paint does not contribute a pixel to that paint.
-      // matrixAutoUpdate de qualquer pai força os filhos no Three r128, então
-      // respeitar `force` anularia a poda. Estático registrado é imóvel por
-      // definição do culling; o re-registro periódico recalcula a matriz
-      // mundial e corrige qualquer reposicionamento tardio.
-      if(this.userData?.otthiMatrixFrozen)return;
-      if(!this.visible&&!this.isCamera){pending.add(this);return;}
+      // Never bypass explicit force on a subtree: animated rigs and world
+      // physics may ask for a correct transform even when temporarily hidden.
+      if(this.isScene){sceneTraversal++;try{return original.call(this,force);}finally{sceneTraversal--;}}
+      if(sceneTraversal&&!this.visible&&!this.isCamera){pending.add(this);return;}
       if(pending.has(this)){pending.delete(this);force=true;}
       return original.call(this,force);
     }
@@ -572,7 +497,7 @@
       if(obj.frustumCulled)enabled++;else bypassed++;
     });
     worldGroup.frustumCulled=false;worldGroup.updateMatrixWorld(true);world.staticRenderObjects=total;perf.cullingEnabled=enabled;perf.cullingBypassed=bypassed;
-    registerStaticDistanceCullObjects();
+    // Only authored geometry and Three frustum culling; no inferred freezing.
   }
   // O núcleo antigo (casas, district, fazenda, props) não tinha corte por
   // distância: tudo no frustum até o far era desenhado, mesmo atrás do fog.
@@ -612,32 +537,9 @@
       records.push({obj,x:distanceCullPosition.x,z:distanceCullPosition.z,r:radius*scale});
     });
     world.distanceCullObjects=records;perf.staticCullRegistered=records.length;perf.staticCullActive=false;
-    // Estático registrado já é tratado como imóvel pelo culling (posição
-    // gravada no registro): congela a matriz local e poda a travessia de
-    // updateMatrixWorld nesses nós (27,9 mil objetos eram atravessados por
-    // frame; updateVisibleWorldMatrices era o topo do profile JS na .5).
-    // force=true (reaparecimento/teleporte) continua recalculando.
-    let frozen=0;
-    for(const rec of records){rec.obj.userData.otthiMatrixFrozen=false;rec.obj.updateMatrix();rec.obj.updateWorldMatrix(true,false);rec.obj.matrixAutoUpdate=false;rec.obj.userData.otthiMatrixFrozen=true;frozen++;}
-    // Sobe a poda: grupo cuja subárvore inteira é estática registrada (sem
-    // dinâmico/skinned/instanciado/nome animado) congela como um nó só —
-    // a travessia nem desce nos filhos.
-    const registeredSet=new Set(records.map(rec=>rec.obj));
-    const animatedName=/door|porta|gate|portao|elevator|lift|wind|moinho|rotor|helice|flag|bandeira|swing|balanco|carousel|carrossel|crane|guindaste|conveyor|esteira|fountain|fonte|semaforo|traffic|sign|placa|banner|anim/i;
-    const eligible=new WeakMap();let frozenGroups=0;
-    const stack=[[worldGroup,false]];
-    while(stack.length){
-      const [node,expanded]=stack.pop();
-      if(!expanded){stack.push([node,true]);for(const child of node.children||[])stack.push([child,false]);continue;}
-      if(node===worldGroup){eligible.set(node,false);continue;}
-      let ok=!excluded.has(node)&&!dynamicName.test(node.name||'')&&!animatedName.test(node.name||'')
-        &&!node.isSkinnedMesh&&!node.isInstancedMesh&&node.userData?.alwaysVisible!==true&&!node.userData?.houseId&&Number(node.renderOrder||0)<900;
-      if(ok&&(node.isMesh||node.isLine||node.isLineSegments||node.isPoints))ok=registeredSet.has(node);
-      if(ok)for(const child of node.children||[])if(!eligible.get(child)){ok=false;break;}
-      eligible.set(node,ok);
-      if(ok&&!node.isMesh&&node.children?.length){node.userData.otthiMatrixFrozen=false;node.updateMatrix();node.updateWorldMatrix(true,false);node.matrixAutoUpdate=false;node.userData.otthiMatrixFrozen=true;frozenGroups++;}
-    }
-    perf.matrixFrozen=frozen;perf.matrixFrozenGroups=frozenGroups;perf.staticCullRegisteredAt=performance.now();
+    // A distance-cull candidate is not proof of an immutable transform.
+    // Keep authored local matrices and normal Three parent propagation.
+    perf.matrixFrozen=0;perf.matrixFrozenGroups=0;perf.staticCullRegisteredAt=performance.now();
     updateStaticDistanceVisibility();
   }
   function updateStaticDistanceVisibility(){
@@ -906,7 +808,7 @@
     if(!active)registerStaticDistanceCullObjects();
   }
   function updateStaticCellMerge(){
-    const desired=!!perf.mobile&&qualityTier()==='low';
+    const desired=false; // only explicitly authored batches (terrain, forests, roads) remain active
     setStaticMergeActive(desired);
     if(!desired)return;
     const focus=typeof otGamesFocus==='function'?otGamesFocus():player;
@@ -1093,23 +995,17 @@
     return bands;
   }
   function updateVisualLOD(){
-    // Objetos criados depois do freeze inicial (expansão do mundo, catálogo)
-    // nunca entravam no culling estático: re-registra a cada 12s.
-    if(performance.now()-(perf.staticCullRegisteredAt||0)>(soloLight?120000:qualityTier()==='low'?30000:12000))registerStaticDistanceCullObjects(); // .13 idem
-    applyLowGpuMaterials();
-    updateStaticDistanceVisibility();
-    updateStaticCellMerge();
-    updateVehicleDetailLOD();
+    // Recover the known-good 705.28.30 visual pipeline, keeping current content
+    // and multiplayer updates. No speculative mesh/zone removal or decimation.
     updateManagedVisualLODs(camera);
     updateManagedOutlineVisibility();
     updateCriticalSurfaceDistanceVisibility();
     updateDynamicEntityVisibility();
-    updateZoneSleep();
     if(typeof updateParkedVehicleVisibility==='function')updateParkedVehicleVisibility();
-    const signRange=qualityTier()==='low'?20:qualityTier()==='high'?58:42;
+    const signRange=qualityTier()==='low'?30:qualityTier()==='high'?58:42;
     for(const sign of world.navigationSigns||[]){
       if(!sign?.group)continue;
-      const range=sign.kind==='highway'?signRange+(qualityTier()==='low'?20:28):signRange;
+      const range=sign.kind==='highway'?signRange+28:signRange;
       sign.group.visible=Math.hypot(player.x-sign.x,player.z-sign.z)<=range;
     }
   }

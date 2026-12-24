@@ -4,11 +4,33 @@
 // @otthi-module-body
  const cordillera={ready:false,chunks:[],balloons:[],lastAt:0,forestCells:new Map(),regional:[],nextCarAt:0};
  const SNOW_TRAIL=Object.freeze([{id:'snow-trail-0',name:'Entrada dos Picos Nevados',x:0,z:260},{id:'snow-trail-1',name:'Passo da Neve',x:50,z:330},{id:'snow-trail-2',name:'Mirante da Cordilheira',x:10,z:410},{id:'snow-trail-3',name:'Refúgio Oeste',x:-110,z:410},{id:'snow-trail-4',name:'Retorno aos chalés',x:20,z:180}]);
+ // Match the actual PlaneGeometry triangulation rather than sampling the
+ // smooth analytic hill at a point between vertices. The coarse visual mesh
+ // can differ by metres beside sharp roads/terraces; collision must follow
+ // the surface the player stands on, regardless of distance-culling state.
+ function cordilleraTriangleHeight(positions,segments,size,localX,localZ){
+  if(!positions||localX < -size/2 || localX > size/2 || localZ < -size/2 || localZ > size/2)return null;
+  const sx=Math.max(0,Math.min(segments,(localX+size/2)*segments/size));
+  const sz=Math.max(0,Math.min(segments,(localZ+size/2)*segments/size));
+  const ix=Math.min(segments-1,Math.floor(sx)),iz=Math.min(segments-1,Math.floor(sz));
+  const u=sx-ix,v=sz-iz,w=segments+1;
+  const a=positions.getY(iz*w+ix),b=positions.getY((iz+1)*w+ix),c=positions.getY((iz+1)*w+ix+1),d=positions.getY(iz*w+ix+1);
+  return u+v<=1?a+(d-a)*u+(b-a)*v:c+(b-c)*(1-u)+(d-c)*(1-v);
+ }
+ function cordilleraRenderedGroundAt(x,z){
+  for(const c of cordillera.chunks){
+   const size=c.size||92,segments=c.segments||40;
+   if(Math.abs(x-c.x)>size/2||Math.abs(z-c.z)>size/2)continue;
+   const height=cordilleraTriangleHeight(c.mesh.geometry.attributes.position,segments,size,x-c.x,z-c.z);
+   if(Number.isFinite(height))return Math.max(0,height+.025);
+  }
+  return null;
+ }
  function cordilleraChunk(cx,cz,size=92){
   const segments=40,geometry=new THREE.PlaneGeometry(size,size,segments,segments);geometry.rotateX(-Math.PI/2);const positions=geometry.attributes.position,colors=[];let peak=0;
   for(let i=0;i<positions.count;i++){const x=cx+positions.getX(i),z=cz+positions.getZ(i),y=professionalTerrainHeightAt(x,z,.35);positions.setY(i,y-.025);peak=Math.max(peak,y);const range=(WORLD_LAYOUT_V704.mountainRanges||[]).filter(p=>Math.hypot((x-p.x)/p.rx,(z-p.z)/p.rz)<1.05).sort((a,b)=>b.height-a.height)[0],snow=range?.snow||x<190&&z>235;
    const color=new THREE.Color(snow?(y>28?0xe6edf0:y>9?0xc1d1d1:0xabc3b8):y>54?0x929c97:y>22?0x718376:0x6a9861).convertSRGBToLinear();const grain=.92+Math.sin(x*.53+Math.cos(z*.39))*.07;color.multiplyScalar(grain);colors.push(color.r,color.g,color.b);}
-  geometry.setAttribute('color',new THREE.Float32BufferAttribute(colors,3));geometry.computeVertexNormals();geometry.computeBoundingSphere();const mat=new THREE.MeshStandardMaterial({vertexColors:true,roughness:.95,side:THREE.DoubleSide});const mesh=new THREE.Mesh(geometry,mat);mesh.position.set(cx,0,cz);mesh.receiveShadow=true;mesh.name='OT_CORDILLERA_'+cx+'_'+cz;worldGroup.add(mesh);cordillera.chunks.push({mesh,x:cx,z:cz,peak});
+  geometry.setAttribute('color',new THREE.Float32BufferAttribute(colors,3));geometry.computeVertexNormals();geometry.computeBoundingSphere();const mat=new THREE.MeshStandardMaterial({vertexColors:true,roughness:.95,side:THREE.DoubleSide});const mesh=new THREE.Mesh(geometry,mat);mesh.position.set(cx,0,cz);mesh.receiveShadow=true;mesh.name='OT_CORDILLERA_'+cx+'_'+cz;worldGroup.add(mesh);cordillera.chunks.push({mesh,x:cx,z:cz,peak,size,segments});
  }
  // Three r128 uses geometry.boundingSphere for InstancedMesh culling.
  // Each 96-unit tile has its own geometry and conservative transformed bounds.
