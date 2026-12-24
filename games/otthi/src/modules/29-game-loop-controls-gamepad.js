@@ -280,7 +280,7 @@
       const before=compact?{x:player.x,z:player.z}:player;
       if(typeof otGames!=='undefined'&&otGames.active)updateOtGames(dt);else updatePlayer(dt);
       if(compact)updateCompactRio(dt,before);
-      if(!soloLight&&!perf.frameBuckets?.has('mp')){perf.frameBuckets?.add('mp');if(typeof updateMultiplayerNetworkV2==='function')updateMultiplayerNetworkV2(dt);if(typeof updateMultiplayerRenderV2==='function')updateMultiplayerRenderV2(dt);}perf.cameraAcc=Number(perf.cameraAcc||0)+dt;if(typeof updateOtthiWorldEnvironment==='function')updateOtthiWorldEnvironment(dt);if(typeof updateWorldCampaign==='function')updateWorldCampaign(dt);if(typeof updateWorldVenues==='function')updateWorldVenues();perf.expansionAcc=Number(perf.expansionAcc||0)+dt;const expansionRate=soloLight?1/2:tier==='low'?1/10:1/30;if(perf.expansionAcc>=expansionRate&&!(perf.frameBuckets?.has('expansion'))){perf.frameBuckets?.add('expansion');const accumulated=perf.expansionAcc;perf.expansionAcc%=expansionRate;perf.expansionStep=accumulated-perf.expansionAcc;try{if(typeof updateWorldExpansion==='function')updateWorldExpansion();}finally{perf.expansionStep=0;}}if(!soloLight&&typeof updateTrafficVehicleTaking==='function')updateTrafficVehicleTaking();if(typeof updateWorldHeroAdventure==='function')updateWorldHeroAdventure(dt);
+      if(!perf.frameBuckets?.has('mp')){perf.frameBuckets?.add('mp');if(typeof updateMultiplayerNetworkV2==='function')updateMultiplayerNetworkV2(dt);if(typeof updateMultiplayerRenderV2==='function')updateMultiplayerRenderV2(dt);}perf.cameraAcc=Number(perf.cameraAcc||0)+dt;if(typeof updateOtthiWorldEnvironment==='function')updateOtthiWorldEnvironment(dt);if(typeof updateWorldCampaign==='function')updateWorldCampaign(dt);if(typeof updateWorldVenues==='function')updateWorldVenues();perf.expansionAcc=Number(perf.expansionAcc||0)+dt;const expansionRate=soloLight?1/2:tier==='low'?1/10:1/30;if(perf.expansionAcc>=expansionRate&&!(perf.frameBuckets?.has('expansion'))){perf.frameBuckets?.add('expansion');const accumulated=perf.expansionAcc;perf.expansionAcc%=expansionRate;perf.expansionStep=accumulated-perf.expansionAcc;try{if(typeof updateWorldExpansion==='function')updateWorldExpansion();}finally{perf.expansionStep=0;}}if(!soloLight&&typeof updateTrafficVehicleTaking==='function')updateTrafficVehicleTaking();if(typeof updateWorldHeroAdventure==='function')updateWorldHeroAdventure(dt);
       if(typeof updateFamilyCarry==='function')updateFamilyCarry();
       if(buildMode)updateBuildPreview();
       if(fishingSession||fishingVisual?.active)updateFishingVisual(dt);
@@ -297,7 +297,7 @@
       if(!soloLight&&perf.trafficAcc>=trafficRate&&!(perf.frameBuckets?.has('traffic'))){perf.frameBuckets?.add('traffic');const trafficStep=Math.min(tier==='low'?.18:.1,perf.trafficAcc);perf.trafficAcc=Math.max(0,perf.trafficAcc-trafficStep);if(typeof sharedWorldIsAuthority!=='function'||sharedWorldIsAuthority()){const trafficBefore=captureTrafficPositions();updateTransitWorld(trafficStep);perf.trafficTicks++;updatePoliceSystem(trafficStep);updateFireService(trafficStep);resolveTrafficOverlaps(trafficBefore);updateTrafficIncidents(trafficStep);}}
 
       perf.aiAcc+=dt;const aiRate=tier==='high'?1/20:tier==='balanced'?1/14:1/6;
-      if(perf.aiAcc>=aiRate&&!(perf.frameBuckets?.has('ai'))){perf.frameBuckets?.add('ai');const step=Math.min(tier==='low'?.18:.11,perf.aiAcc);perf.aiAcc=Math.max(0,perf.aiAcc-step);if(!soloLight&&(typeof sharedWorldIsAuthority!=='function'||sharedWorldIsAuthority())){updateNPCs(step);perf.aiTicks++;updateNpcSociety(step);}if(!soloLight&&!(typeof otGames!=='undefined'&&otGames.active))updateEnemies(step);if(!soloLight)updateMultiplayer(step);updateLifeActivities(step);if(!(typeof otGames!=='undefined'&&otGames.active))updateAdventure(step);}
+      if(perf.aiAcc>=aiRate&&!(perf.frameBuckets?.has('ai'))){perf.frameBuckets?.add('ai');const step=Math.min(tier==='low'?.18:.11,perf.aiAcc);perf.aiAcc=Math.max(0,perf.aiAcc-step);if(!soloLight&&(typeof sharedWorldIsAuthority!=='function'||sharedWorldIsAuthority())){updateNPCs(step);perf.aiTicks++;updateNpcSociety(step);}if(!soloLight&&!(typeof otGames!=='undefined'&&otGames.active))updateEnemies(step);updateMultiplayer(step);updateLifeActivities(step);if(!(typeof otGames!=='undefined'&&otGames.active))updateAdventure(step);}
 
       perf.lodAcc+=dt;const lodRate=soloLight?1:tier==='high'?1/10:tier==='balanced'?1/6:1/2.5;
       if(perf.lodAcc>=lodRate&&!(perf.frameBuckets?.has('lod'))){perf.frameBuckets?.add('lod');const step=perf.lodAcc;perf.lodAcc=0;updateVisualLOD(step);}
@@ -330,7 +330,7 @@
     const renderW=Math.max(1,perf.lastRenderW||els.stage?.clientWidth||innerWidth),renderH=Math.max(1,perf.lastRenderH||els.stage?.clientHeight||innerHeight);renderer.setScissorTest(false);renderer.setViewport(0,0,renderW,renderH);renderer.autoClear=true;
     // The optional family portrait frames the four actors without the local
     // avatar covering their faces; restore visibility immediately after drawing.
-    if(!soloLight&&!paused&&!(typeof inRioMap==='function'&&inRioMap())&&typeof updateFamilyAdventure==='function')updateFamilyAdventure(Math.min(.1,elapsed));
+    if(!paused&&!(typeof inRioMap==='function'&&inRioMap())&&typeof updateFamilyAdventure==='function')updateFamilyAdventure(Math.min(.1,elapsed));
     updateFamilyPlayableVisuals();
     if(!paused){updateCamera(Math.min(.15,Number(perf.cameraAcc||elapsed)));perf.cameraAcc=0;}
     if(otGames.active&&otGames.hudDirty){otGames.hudDirty=false;otGamesUpdateHUD();}
@@ -417,6 +417,7 @@
     if(!window.OTTHI_RELEASE_COHERENT){openModal('Atualização incompleta','<p>Os arquivos do jogo pertencem a versões diferentes. Termine o envio da V700 e atualize a página; seu progresso está preservado.</p>');return;}
     state.usage={totalSeconds:0,sessionSeconds:0,sessionStartedAt:0,lastPlayedAt:0,sessionLockedAt:0,...(state.usage||{})};const sessionLimitSeconds=Math.max(0,Number(state.guardian?.sessionLimitMinutes||0))*60;
     if(sessionLimitSeconds>0&&(Number(state.usage.sessionLockedAt||0)>0||Number(state.usage.sessionSeconds||0)>=sessionLimitSeconds)){state.usage.sessionLockedAt=Number(state.usage.sessionLockedAt||Date.now());saveState(true);openModal('Tempo de jogo concluído','<div class="parent-gate"><span>⏰</span><h3>Nova sessão exige um responsável</h3><p>O limite continua bloqueado mesmo ao voltar ao menu. Um responsável pode liberar outra sessão usando a senha da conta.</p><button class="btn primary xl" data-session-parent>Área dos responsáveis</button><button class="btn" data-session-back>Ficar no menu</button></div>',root=>{$('[data-session-parent]',root).onclick=()=>openParentGate(false);$('[data-session-back]',root).onclick=closeModal;});return;}
+    if(soloLight&&!accountLinked()){openAccountCenter(true,()=>{if(accountLinked()){saveState(true);startGame(resetPosition,destination);}else{toast('O modo leve entra com a sua conta. Toque em Entrar ou Criar conta.','warn',3200);startGame(resetPosition,destination);}});return;} // .17: leve exige conta, sem nome local silencioso
     if(!soloLight&&(!hasValidPlayerName()||!accountLinked())&&!(accountPromptWasHandled())){openAccountCenter(true,()=>{state.flags.accountPromptedV635=true;saveState(true);startGame(resetPosition,destination);});return;}
     if(!hasValidPlayerName()){openPlayerNameModal(true,()=>startGame(resetPosition,destination));return;}
     const separateRio=destination==='rio-cartografia';
@@ -446,7 +447,7 @@
     if(!separateRio)window.OTTHI_ROOM_WORLD?.apply?.(window.OTTHOS_RTDB?.getRoom?.()||window.OTTHI_CONFIG?.defaultRoom||'bairro-central',{toast:false,teleport:state.multiplayer.room!==(window.OTTHOS_RTDB?.getRoom?.()||window.OTTHI_CONFIG?.defaultRoom||'bairro-central')});
     clock.start();if(!separateRio)evaluateMissions();updateHUD();updateContext(true);updateNavigation(0,true);resize(true);if(els.modalClose)els.modalClose.hidden=false;closeModal();cancelAnimationFrame(raf);otthiBootMetrics.events.push({event:'controls-ready',ms:Math.round(performance.now()-entryStarted)});gameLoop();if(new URLSearchParams(location.search).has('ot-games')&&!otGames.linkShown){otGames.linkShown=true;setTimeout(otGamesChoose,500);}
     if(separateRio)toast('São José do Rio Preto · abra Mapa para escolher um local','good',3200);
-    else toast(soloLight?'Modo solo leve: só você no mundo.':'Bem-vindo a São José do Rio Preto!','good',2200);if(typeof updateMultiplayerBadge==='function')updateMultiplayerBadge();
+    else toast(soloLight?'Modo leve com conta: outro jogador pode entrar com você.':'Bem-vindo a São José do Rio Preto!','good',2200);if(typeof updateMultiplayerBadge==='function')updateMultiplayerBadge();
   }
 
   let consoleLeaving=false;

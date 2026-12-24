@@ -1,13 +1,13 @@
 {
   "version": 705,
-  "build": "705.28.53-teste-muse.16",
+  "build": "705.28.53-teste-muse.17",
   "javascript": [
     {
       "file": "src/modules/00-runtime-foundation.js",
       "startLine": 4,
       "endLine": 49,
       "description": "Runtime, utilitários, versão, storage e chaves de migração",
-      "sha256Body": "d2805202ad8a17fb09ad8d90da001ee26c4d1dbe74a6ed9d08fae9fffa306b10"
+      "sha256Body": "f84f50ae0d755293ae40701675e22303672674a222b873fe8831a804113c6316"
     },
     {
       "file": "src/modules/00a-visual-foundation-avatar-v2.js",
@@ -33,7 +33,7 @@
       "startLine": 490,
       "endLine": 756,
       "description": "Estado, save local, IndexedDB, nuvem e conta",
-      "sha256Body": "afdb355e09317ceec79f44061ef475dfd77fa082e259e9d9dbf68cb3298eac4a"
+      "sha256Body": "e6a1e38e58a21cec8a9f75adc7a179b769e9e47beafea4de1c959474413643d7"
     },
     {
       "file": "src/modules/03-ui-modal-install-pwa.js",
@@ -276,7 +276,7 @@
       "startLine": 4930,
       "endLine": 5122,
       "description": "Desafios online, social, chat, presença, fantasmas e sincronização",
-      "sha256Body": "b5e279970ed279f8f57e286188ca18839db7e03a7cae0366c84bea20bdf0f3cc"
+      "sha256Body": "12f392011a468dde321bfc776e9c5555d5eec401c7247b56ca49a7ef92b363e3"
     },
     {
       "file": "src/modules/28a-shared-world-multiplayer.js",
@@ -290,14 +290,14 @@
       "startLine": 5124,
       "endLine": 5238,
       "description": "Loop principal, controles, gamepad e início do jogo",
-      "sha256Body": "fa1068fa3b802e5d37b60fdf122a52ace7b7922f152914532bd91f70c30db032"
+      "sha256Body": "02a2735a7df139efd304e0ba75c4da2fbd70af5b8c5ddede696e1b5ad37cce57"
     },
     {
       "file": "src/modules/30-pause-tests-public-api-bootstrap.js",
       "startLine": 5240,
       "endLine": 5422,
       "description": "Pausa, testes de veículo, API pública de auditoria e bootstrap final",
-      "sha256Body": "1b015f982205440f70aaea3f15ef9daaa567f5db799798b9f3968819f8fb1ab9"
+      "sha256Body": "4b7af4f18c7d93eec7486198d8744687e426bc745b6b8a9788081feffde4f6ee"
     },
     {
       "file": "src/modules/31-neighborhood-world-controller.js",
@@ -388,7 +388,7 @@
       "description": "Família: personagens aprovados, aventuras no mundo e estado compartilhado",
       "startLine": 0,
       "endLine": 0,
-      "sha256Body": "9027c42f9e7fe5c7142e646b8e88fd70824e49634b3c4851d5a99f939f42b0e7"
+      "sha256Body": "7bc39d987933da956be9db8963879744e458ecb4fa99be083c788333e9f6ee7b"
     },
     {
       "file": "src/modules/42-ot-games-modes.js",
@@ -472,7 +472,7 @@
       "startLine": 0,
       "endLine": 0,
       "description": "Coleção ampliada, estacionamento de pesados, bancos e articulação",
-      "sha256Body": "82ff25234ab2bc6d2ba5e298f910c140daf5734e0bdabaae3c2415f45e791cea"
+      "sha256Body": "d52033180ab03b7f48cc18e721b06365eb14657f1b184d730350c653239a3a74"
     },
     {
       "file": "src/modules/47-world-vehicle-taking.js",

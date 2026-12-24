@@ -167,7 +167,7 @@
       familyAttachTool(visual,toolVisual);
     }
     if(typeof inRioMap==='function'&&inRioMap()&&playerModel)rioBoatRiderPose(visual);
-    for(const ghost of soloLight?[]:world.ghosts.values()){
+    for(const ghost of world.ghosts.values()){ // .17: ghost remoto anima no leve
       const v=ghost.userData.familyAvatar;if(!v)continue;const target=ghost.userData.target||{},pose=ghost.userData.v2Pose||{},emote=performance.now()<Number(ghost.userData.emoteUntil||0)?ghost.userData.emoteType:String(target.actionMode||'');
       const moving=Math.hypot(Number(pose.vx||0),Number(pose.vz||0))>.2||Math.hypot(ghost.position.x-Number(v.lastX??ghost.position.x),ghost.position.z-Number(v.lastZ??ghost.position.z))>.001;
       v.lastX=ghost.position.x;v.lastZ=ghost.position.z;

@@ -243,7 +243,7 @@
   function syncGameAccount(force=false){
     if(window.__OTTHI_DEV_NO_SAVE__===true){clearTimeout(accountSaveTimer);return false;}
     clearTimeout(accountSaveTimer);
-    if(window.OTTHI_CONFIG?.testMode)return false;
+    if(window.OTTHI_CONFIG?.testMode&&!soloLight)return false; // .17: no leve a conta é do jogador e salva nela
     if(!accountLinked())return false;
     if(accountSyncing){accountSaveTimer=setTimeout(()=>syncGameAccount(force),600);return true;}
     const run=async()=>{

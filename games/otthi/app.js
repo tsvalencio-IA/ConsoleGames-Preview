@@ -8,9 +8,11 @@
   function regionalRouteVisible(){
     return false;
   }
-  const OTTHI_GAME_WEB_BUILD = '705.28.53-teste-muse.16';
-  // .16 MODO SOLO LEVE: flag global da sessão. Ligada só pelo botão
-  // "JOGAR SOZINHO (LEVE)"; não grava em save nem muda a qualidade salva.
+  const OTTHI_GAME_WEB_BUILD = '705.28.53-teste-muse.17';
+  // .17 MODO LEVE COM CONTA: flag global da sessão. Ligada só pelo botão
+  // "JOGAR LEVE (COM CONTA)"; entra com a conta do jogador e outro jogador
+  // pode entrar na sala (presença/ghost). Não grava em save nem muda a
+  // qualidade salva; os cortes são tráfego/NPC/animal/aéreo e varreduras.
   // Quem lê: qualidade (09), multiplayer (28), loop (29), tráfego (49/50/55),
   // residentes/vida urbana (59/86), família (41) e visibilidade dinâmica (09).
   let soloLight=false;
@@ -18,7 +20,6 @@
   function setSoloLight(on){
     soloLight=!!on;window.OTTHI_SOLO_LIGHT=soloLight;
     document.body?.classList?.toggle('otthi-solo-light',soloLight);
-    if(soloLight){try{window.OTTHOS_RTDB?.disconnect?.();}catch{}}
     return soloLight;
   }
   window.OTTHI_GAME_VERSION = 705;
@@ -1351,7 +1352,7 @@
   function syncGameAccount(force=false){
     if(window.__OTTHI_DEV_NO_SAVE__===true){clearTimeout(accountSaveTimer);return false;}
     clearTimeout(accountSaveTimer);
-    if(window.OTTHI_CONFIG?.testMode)return false;
+    if(window.OTTHI_CONFIG?.testMode&&!soloLight)return false; // .17: no leve a conta é do jogador e salva nela
     if(!accountLinked())return false;
     if(accountSyncing){accountSaveTimer=setTimeout(()=>syncGameAccount(force),600);return true;}
     const run=async()=>{
@@ -10702,7 +10703,7 @@
 
   // ===== MODULE: 28-multiplayer-social-online.js =====
   function multiplayerGameLabel(type){return type==='portuguese'?'Português Kids':type==='english'?'English Kids':'Matemática Kids';}
-  function guardianMultiplayerAllowed(){return !soloLight&&state.guardian?.multiplayerEnabled!==false;}
+  function guardianMultiplayerAllowed(){return state.guardian?.multiplayerEnabled!==false;} // .17: leve permite outro jogador
   function guardianCommunicationAllowed(){return guardianMultiplayerAllowed()&&state.guardian?.communicationEnabled!==false;}
   function guardianChatAllowed(){return guardianCommunicationAllowed()&&state.guardian?.chatEnabled!==false;}
   function publicPlayerName(){
@@ -10780,7 +10781,7 @@
   function maybeShowMultiplayerResult(session){const players=Object.values(session.players||{}),uid=window.OTTHOS_RTDB?.uid;if(players.length<2||!players.every(p=>p.finished))return;if(!session.result){window.OTTHOS_RTDB?.finalizeGameSession?.(session.id);return;}const mine=session.players?.[uid],other=Object.entries(session.players||{}).find(([id])=>id!==uid)?.[1],entry=rememberMatchResult(session),won=!session.result.draw&&session.result.winnerUid===uid,draw=!!session.result.draw;if(entry&&!entry.rewarded&&won){entry.rewarded=true;state.learning.multiplayerWins=(state.learning.multiplayerWins||0)+1;addCoins(80);addXP(60);}saveState(true);if(shownGameResults.has(session.id))return;shownGameResults.add(session.id);openModal(draw?'Empate!':won?'Você venceu!':`${session.result.winnerName||'Adversário'} venceu`,`<div class="duel-result"><div>${draw?'🤝':won?'🏆':'🎮'}</div><h3>${mine?.score||0} × ${other?.score||0}</h3><p><b>Vencedor registrado:</b> ${escapeHtml(draw?'Empate':session.result.winnerName||'Jogador')}</p><small>${won?'Você ganhou 80 moedas e 60 XP.':'O resultado ficou salvo no histórico de duelos.'}</small><button class="btn primary" data-duel-close>Continuar no mundo</button><button class="btn" data-duel-history>Ver histórico</button></div>`,root=>{$('[data-duel-close]',root).onclick=closeModal;$('[data-duel-history]',root).onclick=openSocialHub;});}
   function currentOnlineRoom(){return normalizeRoomId(multiplayerState.room||window.OTTHOS_RTDB?.getRoom?.()||state.multiplayer.room);}
   function multiplayerStatusText(){const roomName=roomDisplayName(currentOnlineRoom());if(multiplayerState.connected)return`${roomName} • ${multiplayerState.count||1} online`;if(window.OTTHOS_RTDB?.configured)return multiplayerState.error?`Offline: ${multiplayerState.error}`:`Conectando ao ${roomName}...`;return'Firebase indisponível';}
-  function updateMultiplayerBadge(){if(!els.multiplayerBadge)return;els.multiplayerBadge.classList.toggle('online',multiplayerState.connected);els.multiplayerBadge.classList.toggle('offline',!multiplayerState.connected);const label=$('span',els.multiplayerBadge);if(label)label.textContent=soloLight?'Solo leve':multiplayerState.connected?`${multiplayerState.count||1} online`:'Offline';}
+  function updateMultiplayerBadge(){if(!els.multiplayerBadge)return;els.multiplayerBadge.classList.toggle('online',multiplayerState.connected);els.multiplayerBadge.classList.toggle('offline',!multiplayerState.connected);const label=$('span',els.multiplayerBadge);if(label)label.textContent=soloLight?(multiplayerState.connected?`Leve • ${multiplayerState.count||1} online`:'Leve'):multiplayerState.connected?`${multiplayerState.count||1} online`:'Offline';}
   function onlinePlayers(){return [...remotePresence.entries()].map(([uid,data])=>{const ghost=world.ghosts.get(uid);return{uid,name:remotePlayerName(data.name||ghost?.userData?.displayName,uid),reconnecting:!!data.connectionUnstable,distance:ghost?Math.hypot(player.x-ghost.position.x,player.z-ghost.position.z):Math.hypot(player.x-(data.x||0),player.z-(data.z||0))}}).sort((a,b)=>a.distance-b.distance);}
   function onlinePlayerListHtml(players=onlinePlayers()){return players.length?players.map(p=>`<button class="online-player-card" data-online-player="${p.uid}" ${p.reconnecting?'disabled aria-disabled="true"':''}><span>👤</span><b>${escapeHtml(p.name)}</b><small>${p.reconnecting?'SINAL INSTÁVEL · RECONECTANDO':Math.round(p.distance)+' m'}</small></button>`).join(''):'<p>Nenhum outro jogador apareceu ainda. Abra o jogo em outro celular usando o mesmo Firebase.</p>';}
   function bindOnlinePlayerCards(root=els.modalBody){$$('[data-online-player]',root).forEach(btn=>btn.onclick=()=>{const uid=btn.dataset.onlinePlayer,ghost=world.ghosts.get(uid);if(ghost)openRemotePlayerActions(uid,ghost);});}
@@ -11344,7 +11345,7 @@
       const before=compact?{x:player.x,z:player.z}:player;
       if(typeof otGames!=='undefined'&&otGames.active)updateOtGames(dt);else updatePlayer(dt);
       if(compact)updateCompactRio(dt,before);
-      if(!soloLight&&!perf.frameBuckets?.has('mp')){perf.frameBuckets?.add('mp');if(typeof updateMultiplayerNetworkV2==='function')updateMultiplayerNetworkV2(dt);if(typeof updateMultiplayerRenderV2==='function')updateMultiplayerRenderV2(dt);}perf.cameraAcc=Number(perf.cameraAcc||0)+dt;if(typeof updateOtthiWorldEnvironment==='function')updateOtthiWorldEnvironment(dt);if(typeof updateWorldCampaign==='function')updateWorldCampaign(dt);if(typeof updateWorldVenues==='function')updateWorldVenues();perf.expansionAcc=Number(perf.expansionAcc||0)+dt;const expansionRate=soloLight?1/2:tier==='low'?1/10:1/30;if(perf.expansionAcc>=expansionRate&&!(perf.frameBuckets?.has('expansion'))){perf.frameBuckets?.add('expansion');const accumulated=perf.expansionAcc;perf.expansionAcc%=expansionRate;perf.expansionStep=accumulated-perf.expansionAcc;try{if(typeof updateWorldExpansion==='function')updateWorldExpansion();}finally{perf.expansionStep=0;}}if(!soloLight&&typeof updateTrafficVehicleTaking==='function')updateTrafficVehicleTaking();if(typeof updateWorldHeroAdventure==='function')updateWorldHeroAdventure(dt);
+      if(!perf.frameBuckets?.has('mp')){perf.frameBuckets?.add('mp');if(typeof updateMultiplayerNetworkV2==='function')updateMultiplayerNetworkV2(dt);if(typeof updateMultiplayerRenderV2==='function')updateMultiplayerRenderV2(dt);}perf.cameraAcc=Number(perf.cameraAcc||0)+dt;if(typeof updateOtthiWorldEnvironment==='function')updateOtthiWorldEnvironment(dt);if(typeof updateWorldCampaign==='function')updateWorldCampaign(dt);if(typeof updateWorldVenues==='function')updateWorldVenues();perf.expansionAcc=Number(perf.expansionAcc||0)+dt;const expansionRate=soloLight?1/2:tier==='low'?1/10:1/30;if(perf.expansionAcc>=expansionRate&&!(perf.frameBuckets?.has('expansion'))){perf.frameBuckets?.add('expansion');const accumulated=perf.expansionAcc;perf.expansionAcc%=expansionRate;perf.expansionStep=accumulated-perf.expansionAcc;try{if(typeof updateWorldExpansion==='function')updateWorldExpansion();}finally{perf.expansionStep=0;}}if(!soloLight&&typeof updateTrafficVehicleTaking==='function')updateTrafficVehicleTaking();if(typeof updateWorldHeroAdventure==='function')updateWorldHeroAdventure(dt);
       if(typeof updateFamilyCarry==='function')updateFamilyCarry();
       if(buildMode)updateBuildPreview();
       if(fishingSession||fishingVisual?.active)updateFishingVisual(dt);
@@ -11361,7 +11362,7 @@
       if(!soloLight&&perf.trafficAcc>=trafficRate&&!(perf.frameBuckets?.has('traffic'))){perf.frameBuckets?.add('traffic');const trafficStep=Math.min(tier==='low'?.18:.1,perf.trafficAcc);perf.trafficAcc=Math.max(0,perf.trafficAcc-trafficStep);if(typeof sharedWorldIsAuthority!=='function'||sharedWorldIsAuthority()){const trafficBefore=captureTrafficPositions();updateTransitWorld(trafficStep);perf.trafficTicks++;updatePoliceSystem(trafficStep);updateFireService(trafficStep);resolveTrafficOverlaps(trafficBefore);updateTrafficIncidents(trafficStep);}}
 
       perf.aiAcc+=dt;const aiRate=tier==='high'?1/20:tier==='balanced'?1/14:1/6;
-      if(perf.aiAcc>=aiRate&&!(perf.frameBuckets?.has('ai'))){perf.frameBuckets?.add('ai');const step=Math.min(tier==='low'?.18:.11,perf.aiAcc);perf.aiAcc=Math.max(0,perf.aiAcc-step);if(!soloLight&&(typeof sharedWorldIsAuthority!=='function'||sharedWorldIsAuthority())){updateNPCs(step);perf.aiTicks++;updateNpcSociety(step);}if(!soloLight&&!(typeof otGames!=='undefined'&&otGames.active))updateEnemies(step);if(!soloLight)updateMultiplayer(step);updateLifeActivities(step);if(!(typeof otGames!=='undefined'&&otGames.active))updateAdventure(step);}
+      if(perf.aiAcc>=aiRate&&!(perf.frameBuckets?.has('ai'))){perf.frameBuckets?.add('ai');const step=Math.min(tier==='low'?.18:.11,perf.aiAcc);perf.aiAcc=Math.max(0,perf.aiAcc-step);if(!soloLight&&(typeof sharedWorldIsAuthority!=='function'||sharedWorldIsAuthority())){updateNPCs(step);perf.aiTicks++;updateNpcSociety(step);}if(!soloLight&&!(typeof otGames!=='undefined'&&otGames.active))updateEnemies(step);updateMultiplayer(step);updateLifeActivities(step);if(!(typeof otGames!=='undefined'&&otGames.active))updateAdventure(step);}
 
       perf.lodAcc+=dt;const lodRate=soloLight?1:tier==='high'?1/10:tier==='balanced'?1/6:1/2.5;
       if(perf.lodAcc>=lodRate&&!(perf.frameBuckets?.has('lod'))){perf.frameBuckets?.add('lod');const step=perf.lodAcc;perf.lodAcc=0;updateVisualLOD(step);}
@@ -11394,7 +11395,7 @@
     const renderW=Math.max(1,perf.lastRenderW||els.stage?.clientWidth||innerWidth),renderH=Math.max(1,perf.lastRenderH||els.stage?.clientHeight||innerHeight);renderer.setScissorTest(false);renderer.setViewport(0,0,renderW,renderH);renderer.autoClear=true;
     // The optional family portrait frames the four actors without the local
     // avatar covering their faces; restore visibility immediately after drawing.
-    if(!soloLight&&!paused&&!(typeof inRioMap==='function'&&inRioMap())&&typeof updateFamilyAdventure==='function')updateFamilyAdventure(Math.min(.1,elapsed));
+    if(!paused&&!(typeof inRioMap==='function'&&inRioMap())&&typeof updateFamilyAdventure==='function')updateFamilyAdventure(Math.min(.1,elapsed));
     updateFamilyPlayableVisuals();
     if(!paused){updateCamera(Math.min(.15,Number(perf.cameraAcc||elapsed)));perf.cameraAcc=0;}
     if(otGames.active&&otGames.hudDirty){otGames.hudDirty=false;otGamesUpdateHUD();}
@@ -11481,6 +11482,7 @@
     if(!window.OTTHI_RELEASE_COHERENT){openModal('Atualização incompleta','<p>Os arquivos do jogo pertencem a versões diferentes. Termine o envio da V700 e atualize a página; seu progresso está preservado.</p>');return;}
     state.usage={totalSeconds:0,sessionSeconds:0,sessionStartedAt:0,lastPlayedAt:0,sessionLockedAt:0,...(state.usage||{})};const sessionLimitSeconds=Math.max(0,Number(state.guardian?.sessionLimitMinutes||0))*60;
     if(sessionLimitSeconds>0&&(Number(state.usage.sessionLockedAt||0)>0||Number(state.usage.sessionSeconds||0)>=sessionLimitSeconds)){state.usage.sessionLockedAt=Number(state.usage.sessionLockedAt||Date.now());saveState(true);openModal('Tempo de jogo concluído','<div class="parent-gate"><span>⏰</span><h3>Nova sessão exige um responsável</h3><p>O limite continua bloqueado mesmo ao voltar ao menu. Um responsável pode liberar outra sessão usando a senha da conta.</p><button class="btn primary xl" data-session-parent>Área dos responsáveis</button><button class="btn" data-session-back>Ficar no menu</button></div>',root=>{$('[data-session-parent]',root).onclick=()=>openParentGate(false);$('[data-session-back]',root).onclick=closeModal;});return;}
+    if(soloLight&&!accountLinked()){openAccountCenter(true,()=>{if(accountLinked()){saveState(true);startGame(resetPosition,destination);}else{toast('O modo leve entra com a sua conta. Toque em Entrar ou Criar conta.','warn',3200);startGame(resetPosition,destination);}});return;} // .17: leve exige conta, sem nome local silencioso
     if(!soloLight&&(!hasValidPlayerName()||!accountLinked())&&!(accountPromptWasHandled())){openAccountCenter(true,()=>{state.flags.accountPromptedV635=true;saveState(true);startGame(resetPosition,destination);});return;}
     if(!hasValidPlayerName()){openPlayerNameModal(true,()=>startGame(resetPosition,destination));return;}
     const separateRio=destination==='rio-cartografia';
@@ -11510,7 +11512,7 @@
     if(!separateRio)window.OTTHI_ROOM_WORLD?.apply?.(window.OTTHOS_RTDB?.getRoom?.()||window.OTTHI_CONFIG?.defaultRoom||'bairro-central',{toast:false,teleport:state.multiplayer.room!==(window.OTTHOS_RTDB?.getRoom?.()||window.OTTHI_CONFIG?.defaultRoom||'bairro-central')});
     clock.start();if(!separateRio)evaluateMissions();updateHUD();updateContext(true);updateNavigation(0,true);resize(true);if(els.modalClose)els.modalClose.hidden=false;closeModal();cancelAnimationFrame(raf);otthiBootMetrics.events.push({event:'controls-ready',ms:Math.round(performance.now()-entryStarted)});gameLoop();if(new URLSearchParams(location.search).has('ot-games')&&!otGames.linkShown){otGames.linkShown=true;setTimeout(otGamesChoose,500);}
     if(separateRio)toast('São José do Rio Preto · abra Mapa para escolher um local','good',3200);
-    else toast(soloLight?'Modo solo leve: só você no mundo.':'Bem-vindo a São José do Rio Preto!','good',2200);if(typeof updateMultiplayerBadge==='function')updateMultiplayerBadge();
+    else toast(soloLight?'Modo leve com conta: outro jogador pode entrar com você.':'Bem-vindo a São José do Rio Preto!','good',2200);if(typeof updateMultiplayerBadge==='function')updateMultiplayerBadge();
   }
 
   let consoleLeaving=false;
@@ -11540,7 +11542,7 @@
     // .16: solo leve liga a flag antes de construir o mundo (tráfego/
     // moradores nem nascem) e desliga o multiplayer; normal desliga a flag.
     setSoloLight(!!solo);
-    if(!solo&&typeof guardianMultiplayerAllowed==='function'&&guardianMultiplayerAllowed()&&window.OTTHOS_RTDB?.configured&&hasValidPlayerName())window.OTTHOS_RTDB.connect?.({name:publicPlayerName()});
+    if(typeof guardianMultiplayerAllowed==='function'&&guardianMultiplayerAllowed()&&window.OTTHOS_RTDB?.configured&&hasValidPlayerName())window.OTTHOS_RTDB.connect?.({name:publicPlayerName()}); // .17: leve conecta presença; outro pode entrar
     const buttons=[els.playBtn,els.soloBtn,els.continueBtn,els.rioPretoPlayBtn].filter(Boolean);
     const trigger=solo&&els.soloBtn?els.soloBtn:destination==='rio-preto'&&els.rioPretoPlayBtn?els.rioPretoPlayBtn:els.playBtn;
     for(const button of buttons)button.disabled=true;
@@ -11549,7 +11551,7 @@
     finally{
       otthiEnteringWorld=false;
       for(const button of buttons)button.disabled=false;
-      if(els.soloBtn)els.soloBtn.textContent='▶ JOGAR SOZINHO (LEVE)';
+      if(els.soloBtn)els.soloBtn.textContent='▶ JOGAR LEVE (COM CONTA)';
       updateOtthiMapContinue();
     }
   }
@@ -13253,7 +13255,7 @@ function build(T,key,H){
       familyAttachTool(visual,toolVisual);
     }
     if(typeof inRioMap==='function'&&inRioMap()&&playerModel)rioBoatRiderPose(visual);
-    for(const ghost of soloLight?[]:world.ghosts.values()){
+    for(const ghost of world.ghosts.values()){ // .17: ghost remoto anima no leve
       const v=ghost.userData.familyAvatar;if(!v)continue;const target=ghost.userData.target||{},pose=ghost.userData.v2Pose||{},emote=performance.now()<Number(ghost.userData.emoteUntil||0)?ghost.userData.emoteType:String(target.actionMode||'');
       const moving=Math.hypot(Number(pose.vx||0),Number(pose.vz||0))>.2||Math.hypot(ghost.position.x-Number(v.lastX??ghost.position.x),ghost.position.z-Number(v.lastZ??ghost.position.z))>.001;
       v.lastX=ghost.position.x;v.lastZ=ghost.position.z;
@@ -15458,7 +15460,7 @@ function precompile(T,renderer,scene,camera,timings){
   function addBrazilCollectionTraffic(){if(soloLight)return;if(typeof ensureCompleteBrazilTraffic==='function')ensureCompleteBrazilTraffic();}
 
   const brazilPreviousWorldUpdate=updateWorldExpansion;
-  updateWorldExpansion=function(){brazilPreviousWorldUpdate();createBrazilCollection();attachBrazilTransit();addBrazilCollectionTraffic();if(soloLight){if(player.vehicle)animateBrazilTransport(vehicleVisual);return;}for(const v of [...brazilAllVehicles(),...(world.ottoviasTraffic||[]),...(world.buses||[]),...(world.npcs||[]).filter(n=>n.mobility).map(n=>({group:n.mobility.ride}))])animateBrazilTransport(v.group);if(player.vehicle)animateBrazilTransport(vehicleVisual);for(const ghost of world.ghosts?.values?.()||[])if(ghost.userData.carVisual)animateBrazilTransport(ghost.userData.carVisual);};
+  updateWorldExpansion=function(){brazilPreviousWorldUpdate();createBrazilCollection();attachBrazilTransit();addBrazilCollectionTraffic();if(soloLight){if(player.vehicle)animateBrazilTransport(vehicleVisual);for(const ghost of world.ghosts?.values?.()||[])if(ghost.userData.carVisual)animateBrazilTransport(ghost.userData.carVisual);return;}for(const v of [...brazilAllVehicles(),...(world.ottoviasTraffic||[]),...(world.buses||[]),...(world.npcs||[]).filter(n=>n.mobility).map(n=>({group:n.mobility.ride}))])animateBrazilTransport(v.group);if(player.vehicle)animateBrazilTransport(vehicleVisual);for(const ghost of world.ghosts?.values?.()||[])if(ghost.userData.carVisual)animateBrazilTransport(ghost.userData.carVisual);};
   const brazilPreviousDrive=updateVehiclePhysics;
   updateVehiclePhysics=function(dt,ix,iz){const key=currentVehicleRef()?.brazilModel||'',limited={bicycle:{max:7.5,accel:.35,turn:.8},mobylette:{max:11,accel:.55,turn:.9},dinossauro:{max:16,accel:.45,turn:.6},attivi:{max:16,accel:.5,turn:.6},doubledeck:{max:16,accel:.4,turn:.5},semi:{max:15,accel:.35,turn:.42},fuel:{max:15,accel:.32,turn:.42}}[key],before=player.car.speed,heading=player.car.heading;brazilPreviousDrive(dt,ix,iz);if(!limited||player.car.passengerOf)return;const car=player.car,nativeSpeed=car.speed,nativeHeading=car.heading;if(Math.abs(nativeSpeed)>Math.abs(before))car.speed=before+(nativeSpeed-before)*limited.accel;car.speed=clamp(car.speed,-limited.max*.35,limited.max);const delta=Math.atan2(Math.sin(nativeHeading-heading),Math.cos(nativeHeading-heading));car.heading=heading+delta*limited.turn;player.facing=car.heading;const correction=car.heading-nativeHeading,ratio=Math.abs(nativeSpeed)>.001?car.speed/nativeSpeed:1,vx=player.vx,vz=player.vz;player.vx=(vx*Math.cos(correction)+vz*Math.sin(correction))*ratio;player.vz=(-vx*Math.sin(correction)+vz*Math.cos(correction))*ratio;};
   const brazilPreviousEngine=startEngineSound;

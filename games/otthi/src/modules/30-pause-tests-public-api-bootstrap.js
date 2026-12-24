@@ -22,7 +22,7 @@
     // .16: solo leve liga a flag antes de construir o mundo (tráfego/
     // moradores nem nascem) e desliga o multiplayer; normal desliga a flag.
     setSoloLight(!!solo);
-    if(!solo&&typeof guardianMultiplayerAllowed==='function'&&guardianMultiplayerAllowed()&&window.OTTHOS_RTDB?.configured&&hasValidPlayerName())window.OTTHOS_RTDB.connect?.({name:publicPlayerName()});
+    if(typeof guardianMultiplayerAllowed==='function'&&guardianMultiplayerAllowed()&&window.OTTHOS_RTDB?.configured&&hasValidPlayerName())window.OTTHOS_RTDB.connect?.({name:publicPlayerName()}); // .17: leve conecta presença; outro pode entrar
     const buttons=[els.playBtn,els.soloBtn,els.continueBtn,els.rioPretoPlayBtn].filter(Boolean);
     const trigger=solo&&els.soloBtn?els.soloBtn:destination==='rio-preto'&&els.rioPretoPlayBtn?els.rioPretoPlayBtn:els.playBtn;
     for(const button of buttons)button.disabled=true;
@@ -31,7 +31,7 @@
     finally{
       otthiEnteringWorld=false;
       for(const button of buttons)button.disabled=false;
-      if(els.soloBtn)els.soloBtn.textContent='▶ JOGAR SOZINHO (LEVE)';
+      if(els.soloBtn)els.soloBtn.textContent='▶ JOGAR LEVE (COM CONTA)';
       updateOtthiMapContinue();
     }
   }

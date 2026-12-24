@@ -15,9 +15,11 @@
   function regionalRouteVisible(){
     return false;
   }
-  const OTTHI_GAME_WEB_BUILD = '705.28.53-teste-muse.16';
-  // .16 MODO SOLO LEVE: flag global da sessão. Ligada só pelo botão
-  // "JOGAR SOZINHO (LEVE)"; não grava em save nem muda a qualidade salva.
+  const OTTHI_GAME_WEB_BUILD = '705.28.53-teste-muse.17';
+  // .17 MODO LEVE COM CONTA: flag global da sessão. Ligada só pelo botão
+  // "JOGAR LEVE (COM CONTA)"; entra com a conta do jogador e outro jogador
+  // pode entrar na sala (presença/ghost). Não grava em save nem muda a
+  // qualidade salva; os cortes são tráfego/NPC/animal/aéreo e varreduras.
   // Quem lê: qualidade (09), multiplayer (28), loop (29), tráfego (49/50/55),
   // residentes/vida urbana (59/86), família (41) e visibilidade dinâmica (09).
   let soloLight=false;
@@ -25,7 +27,6 @@
   function setSoloLight(on){
     soloLight=!!on;window.OTTHI_SOLO_LIGHT=soloLight;
     document.body?.classList?.toggle('otthi-solo-light',soloLight);
-    if(soloLight){try{window.OTTHOS_RTDB?.disconnect?.();}catch{}}
     return soloLight;
   }
   window.OTTHI_GAME_VERSION = 705;
