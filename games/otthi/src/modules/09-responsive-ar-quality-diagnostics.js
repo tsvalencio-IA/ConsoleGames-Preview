@@ -381,17 +381,28 @@
       for(const bus of world.buses||[])hide(bus?.group);
       for(const list of [world.policeCars,world.fireTrucks,world.ambulances])for(const v of list||[])if(!v?.occupied&&!(player.vehicle&&player.car.id===v?.id))hide(v?.group);
       for(const air of world.airTraffic||[])hide(air?.group);
-      for(const ghost of world.ghosts?.values?.()||[])hide(ghost);
       // Companheiros da família: rigs HQ (censo solo: 4 SkinnedMesh,
       // 268k tri com visible=true) — o loop nem chama updateFamilyAdventure
       // no solo, então esconder aqui, no passe de visibilidade.
       if(typeof familyWorld!=='undefined')for(const a of Object.values(familyWorld.actors||{})){hide(a.group);hide(a.shadow);hide(a.label);}
       const ranges=performanceDistanceRanges(),distance=(x,z)=>Math.hypot(focus.x-Number(x||0),focus.z-Number(z||0));let visible=0;
+      // Jogadores reais não são NPCs. No leve, preservar os avatares próximos
+      // da sala válida; apenas ocultar os remotos distantes a fim de evitar gasto de GPU.
+      const peerRange=Math.max(48,ranges.vehicle);
+      for(const [uid,ghost] of world.ghosts||[]){
+        if(!ghost?.userData)continue;
+        const target=remotePresence.get(String(uid))||ghost.userData.target;
+        const near=!!target&&(Math.min(distance(ghost.position.x,ghost.position.z),distance(target.x,target.z))<=peerRange+(ghost.visible?8:0));
+        ghost.visible=near;ghost.userData.otthiLiteHidden=!near;
+        if(near)visible++;else hidden++;
+      }
       for(const resource of world.resources||[]){const object=resource?.mesh;if(!object)continue;const show=!resource.collected&&distance(resource.x,resource.z)<=ranges.resource;object.visible=show;if(show)visible++;else hidden++;}
       for(const crystal of world.crystals||[]){const object=crystal?.mesh;if(!object)continue;const show=!crystal.got&&distance(crystal.x,crystal.z)<=ranges.crystal;object.visible=show;if(show)visible++;else hidden++;}
       perf.trafficVisible=0;perf.trafficHidden=hidden;perf.dynamicVisible=visible;perf.dynamicHidden=hidden;
       return{visible,hidden,ranges};
     }
+    // Voltar ao mundo normal não herda a ocultação da rodada leve.
+    for(const ghost of world.ghosts?.values?.()||[])if(ghost?.userData?.otthiLiteHidden){ghost.visible=true;ghost.userData.otthiLiteHidden=false;}
     const ranges=performanceDistanceRanges(),distance=(x,z)=>Math.hypot(focus.x-Number(x||0),focus.z-Number(z||0));let visible=0,hidden=0;
     for(const npc of world.npcs||[]){if(!npc?.group)continue;if(npc.coopRaceBot&&!npc.coopRaceMode){npc.group.visible=false;hidden++;continue;}const keep=!!npc.passengerMode||!!npc.following||!!npc.coopRaceMode,insideOk=!npc.interiorOnlyHouseId||currentHouse?.id===npc.interiorOnlyHouseId,show=insideOk&&(keep||distance(npc.group.position.x,npc.group.position.z)<=ranges.npc);npc.group.visible=show;if(show)visible++;else hidden++;}
     for(const resource of world.resources||[]){const object=resource?.mesh;if(!object)continue;const show=!resource.collected&&distance(resource.x,resource.z)<=ranges.resource;object.visible=show;if(show)visible++;else hidden++;}

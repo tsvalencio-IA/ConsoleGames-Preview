@@ -316,7 +316,7 @@
     });
   }
   function openAccountCenter(required=false,onReady=null){
-    if(window.CONSOLEGAMES_PREVIEW){
+    if(window.CONSOLEGAMES_PREVIEW||window.OTTHI_CONFIG?.testMode===true){
       openModal('Perfil de teste','<div class="account-card"><div><b>Homologação OTThi World</b><small>Seu progresso de teste é salvo neste navegador.</small></div></div><div class="modal-actions"><button class="btn primary xl" data-account-offline>Continuar com perfil de teste</button></div>',root=>{
         $('[data-account-offline]',root).onclick=()=>{
           if(!required){closeModal();return;}

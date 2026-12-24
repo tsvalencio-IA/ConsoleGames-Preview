@@ -31,7 +31,7 @@
     finally{
       otthiEnteringWorld=false;
       for(const button of buttons)button.disabled=false;
-      if(els.soloBtn)els.soloBtn.textContent='▶ JOGAR LEVE (COM CONTA)';
+      if(els.soloBtn)els.soloBtn.textContent=window.OTTHI_CONFIG?.testMode?'▶ JOGAR LEVE (TESTE)':'▶ JOGAR LEVE (COM CONTA)';
       updateOtthiMapContinue();
     }
   }

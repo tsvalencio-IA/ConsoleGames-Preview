@@ -8,7 +8,7 @@
   function regionalRouteVisible(){
     return false;
   }
-  const OTTHI_GAME_WEB_BUILD = '705.28.53-teste-muse.17';
+  const OTTHI_GAME_WEB_BUILD = '705.28.53-teste-muse.18-ceia';
   // .17 MODO LEVE COM CONTA: flag global da sessão. Ligada só pelo botão
   // "JOGAR LEVE (COM CONTA)"; entra com a conta do jogador e outro jogador
   // pode entrar na sala (presença/ghost). Não grava em save nem muda a
@@ -1425,7 +1425,7 @@
     });
   }
   function openAccountCenter(required=false,onReady=null){
-    if(window.CONSOLEGAMES_PREVIEW){
+    if(window.CONSOLEGAMES_PREVIEW||window.OTTHI_CONFIG?.testMode===true){
       openModal('Perfil de teste','<div class="account-card"><div><b>Homologação OTThi World</b><small>Seu progresso de teste é salvo neste navegador.</small></div></div><div class="modal-actions"><button class="btn primary xl" data-account-offline>Continuar com perfil de teste</button></div>',root=>{
         $('[data-account-offline]',root).onclick=()=>{
           if(!required){closeModal();return;}
@@ -4545,17 +4545,28 @@
       for(const bus of world.buses||[])hide(bus?.group);
       for(const list of [world.policeCars,world.fireTrucks,world.ambulances])for(const v of list||[])if(!v?.occupied&&!(player.vehicle&&player.car.id===v?.id))hide(v?.group);
       for(const air of world.airTraffic||[])hide(air?.group);
-      for(const ghost of world.ghosts?.values?.()||[])hide(ghost);
       // Companheiros da família: rigs HQ (censo solo: 4 SkinnedMesh,
       // 268k tri com visible=true) — o loop nem chama updateFamilyAdventure
       // no solo, então esconder aqui, no passe de visibilidade.
       if(typeof familyWorld!=='undefined')for(const a of Object.values(familyWorld.actors||{})){hide(a.group);hide(a.shadow);hide(a.label);}
       const ranges=performanceDistanceRanges(),distance=(x,z)=>Math.hypot(focus.x-Number(x||0),focus.z-Number(z||0));let visible=0;
+      // Jogadores reais não são NPCs. No leve, preservar os avatares próximos
+      // da sala válida; apenas ocultar os remotos distantes a fim de evitar gasto de GPU.
+      const peerRange=Math.max(48,ranges.vehicle);
+      for(const [uid,ghost] of world.ghosts||[]){
+        if(!ghost?.userData)continue;
+        const target=remotePresence.get(String(uid))||ghost.userData.target;
+        const near=!!target&&(Math.min(distance(ghost.position.x,ghost.position.z),distance(target.x,target.z))<=peerRange+(ghost.visible?8:0));
+        ghost.visible=near;ghost.userData.otthiLiteHidden=!near;
+        if(near)visible++;else hidden++;
+      }
       for(const resource of world.resources||[]){const object=resource?.mesh;if(!object)continue;const show=!resource.collected&&distance(resource.x,resource.z)<=ranges.resource;object.visible=show;if(show)visible++;else hidden++;}
       for(const crystal of world.crystals||[]){const object=crystal?.mesh;if(!object)continue;const show=!crystal.got&&distance(crystal.x,crystal.z)<=ranges.crystal;object.visible=show;if(show)visible++;else hidden++;}
       perf.trafficVisible=0;perf.trafficHidden=hidden;perf.dynamicVisible=visible;perf.dynamicHidden=hidden;
       return{visible,hidden,ranges};
     }
+    // Voltar ao mundo normal não herda a ocultação da rodada leve.
+    for(const ghost of world.ghosts?.values?.()||[])if(ghost?.userData?.otthiLiteHidden){ghost.visible=true;ghost.userData.otthiLiteHidden=false;}
     const ranges=performanceDistanceRanges(),distance=(x,z)=>Math.hypot(focus.x-Number(x||0),focus.z-Number(z||0));let visible=0,hidden=0;
     for(const npc of world.npcs||[]){if(!npc?.group)continue;if(npc.coopRaceBot&&!npc.coopRaceMode){npc.group.visible=false;hidden++;continue;}const keep=!!npc.passengerMode||!!npc.following||!!npc.coopRaceMode,insideOk=!npc.interiorOnlyHouseId||currentHouse?.id===npc.interiorOnlyHouseId,show=insideOk&&(keep||distance(npc.group.position.x,npc.group.position.z)<=ranges.npc);npc.group.visible=show;if(show)visible++;else hidden++;}
     for(const resource of world.resources||[]){const object=resource?.mesh;if(!object)continue;const show=!resource.collected&&distance(resource.x,resource.z)<=ranges.resource;object.visible=show;if(show)visible++;else hidden++;}
@@ -11482,7 +11493,7 @@
     if(!window.OTTHI_RELEASE_COHERENT){openModal('Atualização incompleta','<p>Os arquivos do jogo pertencem a versões diferentes. Termine o envio da V700 e atualize a página; seu progresso está preservado.</p>');return;}
     state.usage={totalSeconds:0,sessionSeconds:0,sessionStartedAt:0,lastPlayedAt:0,sessionLockedAt:0,...(state.usage||{})};const sessionLimitSeconds=Math.max(0,Number(state.guardian?.sessionLimitMinutes||0))*60;
     if(sessionLimitSeconds>0&&(Number(state.usage.sessionLockedAt||0)>0||Number(state.usage.sessionSeconds||0)>=sessionLimitSeconds)){state.usage.sessionLockedAt=Number(state.usage.sessionLockedAt||Date.now());saveState(true);openModal('Tempo de jogo concluído','<div class="parent-gate"><span>⏰</span><h3>Nova sessão exige um responsável</h3><p>O limite continua bloqueado mesmo ao voltar ao menu. Um responsável pode liberar outra sessão usando a senha da conta.</p><button class="btn primary xl" data-session-parent>Área dos responsáveis</button><button class="btn" data-session-back>Ficar no menu</button></div>',root=>{$('[data-session-parent]',root).onclick=()=>openParentGate(false);$('[data-session-back]',root).onclick=closeModal;});return;}
-    if(soloLight&&!accountLinked()){openAccountCenter(true,()=>{if(accountLinked()){saveState(true);startGame(resetPosition,destination);}else{toast('O modo leve entra com a sua conta. Toque em Entrar ou Criar conta.','warn',3200);startGame(resetPosition,destination);}});return;} // .17: leve exige conta, sem nome local silencioso
+    if(soloLight&&window.OTTHI_CONFIG?.testMode!==true&&!accountLinked()){openAccountCenter(true,()=>{if(accountLinked()){saveState(true);startGame(resetPosition,destination);}else{toast('O modo leve entra com a sua conta. Toque em Entrar ou Criar conta.','warn',3200);startGame(resetPosition,destination);}});return;} // Fora do teste, preservar exigência de conta.
     if(!soloLight&&(!hasValidPlayerName()||!accountLinked())&&!(accountPromptWasHandled())){openAccountCenter(true,()=>{state.flags.accountPromptedV635=true;saveState(true);startGame(resetPosition,destination);});return;}
     if(!hasValidPlayerName()){openPlayerNameModal(true,()=>startGame(resetPosition,destination));return;}
     const separateRio=destination==='rio-cartografia';
@@ -11512,7 +11523,7 @@
     if(!separateRio)window.OTTHI_ROOM_WORLD?.apply?.(window.OTTHOS_RTDB?.getRoom?.()||window.OTTHI_CONFIG?.defaultRoom||'bairro-central',{toast:false,teleport:state.multiplayer.room!==(window.OTTHOS_RTDB?.getRoom?.()||window.OTTHI_CONFIG?.defaultRoom||'bairro-central')});
     clock.start();if(!separateRio)evaluateMissions();updateHUD();updateContext(true);updateNavigation(0,true);resize(true);if(els.modalClose)els.modalClose.hidden=false;closeModal();cancelAnimationFrame(raf);otthiBootMetrics.events.push({event:'controls-ready',ms:Math.round(performance.now()-entryStarted)});gameLoop();if(new URLSearchParams(location.search).has('ot-games')&&!otGames.linkShown){otGames.linkShown=true;setTimeout(otGamesChoose,500);}
     if(separateRio)toast('São José do Rio Preto · abra Mapa para escolher um local','good',3200);
-    else toast(soloLight?'Modo leve com conta: outro jogador pode entrar com você.':'Bem-vindo a São José do Rio Preto!','good',2200);if(typeof updateMultiplayerBadge==='function')updateMultiplayerBadge();
+    else toast(soloLight?(window.OTTHI_CONFIG?.testMode?'Modo leve: multiplayer de teste, progresso neste navegador.':'Modo leve com conta: outro jogador pode entrar com você.'):'Bem-vindo a São José do Rio Preto!','good',2200);if(typeof updateMultiplayerBadge==='function')updateMultiplayerBadge();
   }
 
   let consoleLeaving=false;
@@ -11551,7 +11562,7 @@
     finally{
       otthiEnteringWorld=false;
       for(const button of buttons)button.disabled=false;
-      if(els.soloBtn)els.soloBtn.textContent='▶ JOGAR LEVE (COM CONTA)';
+      if(els.soloBtn)els.soloBtn.textContent=window.OTTHI_CONFIG?.testMode?'▶ JOGAR LEVE (TESTE)':'▶ JOGAR LEVE (COM CONTA)';
       updateOtthiMapContinue();
     }
   }
