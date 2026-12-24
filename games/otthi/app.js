@@ -8,7 +8,7 @@
   function regionalRouteVisible(){
     return false;
   }
-  const OTTHI_GAME_WEB_BUILD = '705.28.53-teste-muse.19-ceia';
+  const OTTHI_GAME_WEB_BUILD = '705.28.54-teste-muse.20-ceia';
   // .17 MODO LEVE COM CONTA: flag global da sessão. Ligada só pelo botão
   // "JOGAR LEVE (COM CONTA)"; entra com a conta do jogador e outro jogador
   // pode entrar na sala (presença/ghost). Não grava em save nem muda a
@@ -4580,7 +4580,7 @@
     let trafficVisible=0,trafficHidden=0;
     const cullVehicleGroup=(group,keep,forceHide)=>{
       if(!group)return;
-      const show=!forceHide&&(keep||distance(group.position.x,group.position.z)<=ranges.vehicle);
+      const show=!forceHide&&(keep||distance(group.position.x,group.position.z)<=ranges.vehicle+(group.visible?Math.max(5,ranges.vehicle*.1):0));
       group.visible=show;if(show)trafficVisible++;else trafficHidden++;
     };
     for(const actor of world.ottoviasTraffic||[])cullVehicleGroup(actor?.group,false,!!actor?.taken);
@@ -11030,7 +11030,7 @@
   // ===== MODULE: 28a-shared-world-multiplayer.js =====
   const SHARED_WORLD_PROTOCOL=1;
   const SHARED_YARD_STATUSES=new Set(['ready','pending','unrepairable']);
-  const sharedWorldRuntime={captureAt:0,seq:0,snapshot:null,authority:'',actorMapAt:0,actorMap:new Map(),yardAt:0,liftAt:0,liftWarningKey:'',incidentId:'',incidentGroup:null};
+  const sharedWorldRuntime={captureAt:0,seq:0,snapshot:null,authority:'',actorMapAt:0,actorMap:new Map(),npcMapAt:0,npcMap:new Map(),npcMapSource:null,npcMapLength:0,yardAt:0,liftAt:0,liftWarningKey:'',incidentId:'',incidentGroup:null};
 
   function sharedWorldOwnId(){return String(window.OTTHOS_RTDB?.uid||state.profile?.playerId||'local-player');}
   function sharedWorldAuthorityId(){if(typeof multiplayerV2WorldAuthorityId==='function'&&typeof multiplayerV2Enabled==='function'&&multiplayerV2Enabled())return multiplayerV2WorldAuthorityId();const ids=[sharedWorldOwnId(),...[...remotePresence.keys()].map(String)].filter(Boolean).sort((a,b)=>a.localeCompare(b));return ids[0]||sharedWorldOwnId();}
@@ -11048,6 +11048,22 @@
   function sharedWorldPresenceSnapshot(){const authority=sharedWorldAuthorityId();if(authority!==sharedWorldRuntime.authority){sharedWorldRuntime.authority=authority;sharedWorldRuntime.captureAt=0;}if(authority!==sharedWorldOwnId())return{sharedAuthority:authority,sharedScene:null,sharedSceneSig:`guest:${authority}`};const snapshot=sharedWorldCaptureScene();return{sharedAuthority:authority,sharedScene:snapshot,sharedSceneSig:`${authority}:${snapshot.seq}`};}
 
   function sharedWorldTrafficMap(){const now=performance.now();if(now-sharedWorldRuntime.actorMapAt<120)return sharedWorldRuntime.actorMap;sharedWorldRuntime.actorMapAt=now;sharedWorldRuntime.actorMap=new Map((typeof trafficActorList==='function'?trafficActorList():[]).map(actor=>[String(actor.id||''),actor]));return sharedWorldRuntime.actorMap;}
+  function sharedWorldReplicaNpcMap(){
+    const source=world.npcs||[],now=performance.now();
+    if(sharedWorldRuntime.npcMapSource!==source||sharedWorldRuntime.npcMapLength!==source.length||now-sharedWorldRuntime.npcMapAt>300){
+      sharedWorldRuntime.npcMapSource=source;sharedWorldRuntime.npcMapLength=source.length;sharedWorldRuntime.npcMapAt=now;
+      sharedWorldRuntime.npcMap=new Map(source.filter(npc=>npc?.group&&!npc.workshopMechanic).map(npc=>[String(npc.id||''),npc]));
+    }
+    return sharedWorldRuntime.npcMap;
+  }
+  // The replicated positions belong to the authoritative world; whether a
+  // vehicle is in the current camera/LOD range belongs to each local render.
+  // Never copy another player's distance-cull flag to our managed fleet.
+  function sharedWorldReplicaVehicleVisible(actor,row){
+    if(!actor?.group)return;
+    if(/^(bus-|police-|fire-|ambulance-|ottovias-)/.test(String(actor.id||'')))return;
+    actor.group.visible=Number(row?.[6])!==0; // other actors, e.g. delivery lifecycle
+  }
   function sharedWorldAnimateReplicaNpc(npc,oldX,oldZ,dt,stateName='',emote=''){
     const moved=Math.hypot(npc.group.position.x-oldX,npc.group.position.z-oldZ),walk=moved>.002?Math.sin(animTime*(stateName==='evade'?12:8.5)+Number(npc.phase||0))*.58:0,activeEmote=emote||'';if(!npc.limbs)return;npc.limbs.leftArm.rotation.x=lerp(npc.limbs.leftArm.rotation.x,activeEmote==='dance'?-1.35:walk,.26);npc.limbs.rightArm.rotation.x=lerp(npc.limbs.rightArm.rotation.x,activeEmote==='wave'?-2.0:activeEmote==='dance'?-1.35:-walk,.26);npc.limbs.leftLeg.rotation.x=lerp(npc.limbs.leftLeg.rotation.x,-walk*.76,.26);npc.limbs.rightLeg.rotation.x=lerp(npc.limbs.rightLeg.rotation.x,walk*.76,.26);
   }
@@ -11055,9 +11071,9 @@
     const id=String(data?.id||'');if(id===sharedWorldRuntime.incidentId)return;if(sharedWorldRuntime.incidentGroup?.parent)sharedWorldRuntime.incidentGroup.parent.remove(sharedWorldRuntime.incidentGroup);sharedWorldRuntime.incidentGroup=null;sharedWorldRuntime.incidentId=id;if(!id)return;const group=typeof createIncidentVisual==='function'?createIncidentVisual(Number(data.x||0),Number(data.z||0),!!data.fire):null;if(group){group.userData.sharedIncidentReplica=true;sharedWorldRuntime.incidentGroup=group;}
   }
   function updateSharedWorldReplica(dt){
-    if(sharedWorldIsAuthority()){sharedWorldSyncIncidentReplica(null);sharedWorkshopReconcile(dt);return false;}const authority=sharedWorldAuthorityId(),host=remotePresence.get(authority),v2Snapshot=typeof multiplayerV2WorldSnapshot==='function'?multiplayerV2WorldSnapshot():null,snapshot=v2Snapshot&&Number(v2Snapshot.v)===2?v2Snapshot:(host?.sharedAuthority===authority?host.sharedScene:null);if(!snapshot||![SHARED_WORLD_PROTOCOL,2].includes(Number(snapshot.v)))return false;const age=Math.max(0,Date.now()-Number(snapshot.at||Date.now())),k=Math.min(1,dt*(age>1400?12:7.5)),npcMap=new Map((world.npcs||[]).filter(npc=>npc?.group&&!npc.workshopMechanic).map(npc=>[String(npc.id||''),npc]));
-    for(const row of Array.isArray(snapshot.n)?snapshot.n:[]){const npc=npcMap.get(String(row[0]||''));if(!npc?.group)continue;const oldX=npc.group.position.x,oldZ=npc.group.position.z;npc.group.position.x=lerp(oldX,Number(row[1]||0),k);npc.group.position.y=lerp(npc.group.position.y,Number(row[2]||0),k);npc.group.position.z=lerp(oldZ,Number(row[3]||0),k);npc.group.rotation.y=lerpAngle(npc.group.rotation.y,Number(row[4]||0),k);if(npc.brain)npc.brain.state=String(row[5]||npc.brain.state||'');npc.passengerMode=String(row[8]||'');sharedWorldAnimateReplicaNpc(npc,oldX,oldZ,dt,String(row[5]||''),String(row[6]||''));}
-    const actors=sharedWorldTrafficMap();for(const row of Array.isArray(snapshot.t)?snapshot.t:[]){const actor=actors.get(String(row[0]||''));if(!actor?.group)continue;const ox=actor.group.position.x,oz=actor.group.position.z;actor.group.position.x=lerp(ox,Number(row[1]||0),k);actor.group.position.y=lerp(actor.group.position.y,Number(row[2]||0),k);actor.group.position.z=lerp(oz,Number(row[3]||0),k);actor.group.rotation.y=lerpAngle(actor.group.rotation.y,Number(row[4]||0),k);actor.currentSpeed=Number(row[5]||0);if(actor.ref)actor.ref.currentSpeed=Number(row[5]||0);actor.group.visible=actor.ref?.brazilCollectionTraffic?!actor.ref.taken&&Math.hypot(otGamesFocus().x-actor.group.position.x,otGamesFocus().z-actor.group.position.z)<122:Number(row[6])!==0;const travel=Math.hypot(actor.group.position.x-ox,actor.group.position.z-oz);for(const wheel of actor.ref?.wheels||[])wheel.rotation.x-=travel*2.5;}
+    if(sharedWorldIsAuthority()){sharedWorldSyncIncidentReplica(null);sharedWorkshopReconcile(dt);return false;}const authority=sharedWorldAuthorityId(),host=remotePresence.get(authority),v2Snapshot=typeof multiplayerV2WorldSnapshot==='function'?multiplayerV2WorldSnapshot():null,snapshot=v2Snapshot&&Number(v2Snapshot.v)===2?v2Snapshot:(host?.sharedAuthority===authority?host.sharedScene:null);if(!snapshot||![SHARED_WORLD_PROTOCOL,2].includes(Number(snapshot.v)))return false;const age=Math.max(0,Date.now()-Number(snapshot.at||Date.now())),k=Math.min(1,dt*(age>1400?12:7.5)),npcMap=sharedWorldReplicaNpcMap();
+    for(const row of Array.isArray(snapshot.n)?snapshot.n:[]){const npc=npcMap.get(String(row[0]||''));if(!npc?.group)continue;const oldX=npc.group.position.x,oldZ=npc.group.position.z;npc.group.position.x=lerp(oldX,Number(row[1]||0),k);npc.group.position.y=lerp(npc.group.position.y,Number(row[2]||0),k);npc.group.position.z=lerp(oldZ,Number(row[3]||0),k);npc.group.rotation.y=lerpAngle(npc.group.rotation.y,Number(row[4]||0),k);if(npc.brain)npc.brain.state=String(row[5]||npc.brain.state||'');npc.passengerMode=String(row[8]||'');if(npc.group.visible!==false)sharedWorldAnimateReplicaNpc(npc,oldX,oldZ,dt,String(row[5]||''),String(row[6]||''));}
+    const actors=sharedWorldTrafficMap();for(const row of Array.isArray(snapshot.t)?snapshot.t:[]){const actor=actors.get(String(row[0]||''));if(!actor?.group)continue;const ox=actor.group.position.x,oz=actor.group.position.z;actor.group.position.x=lerp(ox,Number(row[1]||0),k);actor.group.position.y=lerp(actor.group.position.y,Number(row[2]||0),k);actor.group.position.z=lerp(oz,Number(row[3]||0),k);actor.group.rotation.y=lerpAngle(actor.group.rotation.y,Number(row[4]||0),k);actor.currentSpeed=Number(row[5]||0);if(actor.ref)actor.ref.currentSpeed=Number(row[5]||0);sharedWorldReplicaVehicleVisible(actor,row);const travel=Math.hypot(actor.group.position.x-ox,actor.group.position.z-oz);for(const wheel of actor.ref?.wheels||[])wheel.rotation.x-=travel*2.5;}
     sharedWorldSyncIncidentReplica(snapshot.i);sharedWorkshopReconcile(dt);return true;
   }
 

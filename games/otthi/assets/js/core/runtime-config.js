@@ -11,7 +11,7 @@
   })();
   window.OTTHI_CONFIG = {
     version: 705,
-    build: '705.28.53-teste-muse.19-ceia',
+    build: '705.28.54-teste-muse.20-ceia',
     repository: repo,
     baseUrl,
     firebaseRoot: 'otthosWorld',

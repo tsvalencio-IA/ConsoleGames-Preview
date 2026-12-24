@@ -5,7 +5,7 @@
   function valid(t){
     if(!t||t.version!==1||games[t.id]!==t.gameId||typeof t.token!=='string'||t.token.length<16||t.token.length>100||!Number.isFinite(t.created)||Date.now()-t.created>ttl||t.created>Date.now()+60000)return false;
     if(t.recordKey!=='thia:otthi:venues:v1:'+t.playerId)return false;
-    if(window.OTTHI_CANONICAL)return !!window.OTTHI_CANONICAL.worldReturn(t.returnUrl);
+    if(typeof window.OTTHI_CANONICAL?.worldReturn==='function')return !!window.OTTHI_CANONICAL.worldReturn(t.returnUrl);
     // Previously installed pages can still read a pending trip from the same mount.
     try{
       const url=new URL(t.returnUrl);

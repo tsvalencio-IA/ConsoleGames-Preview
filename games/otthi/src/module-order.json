@@ -1,13 +1,13 @@
 {
   "version": 705,
-  "build": "705.28.53-teste-muse.19-ceia",
+  "build": "705.28.54-teste-muse.20-ceia",
   "javascript": [
     {
       "file": "src/modules/00-runtime-foundation.js",
       "startLine": 4,
       "endLine": 49,
       "description": "Runtime, utilitários, versão, storage e chaves de migração",
-      "sha256Body": "979d95c307ca4384218a3631931b0bbf9ed39a72cdc44dc36214add3711fc152"
+      "sha256Body": "1415c926b0139b1edea6834e769c51e12eda7e73722dd11839becaaa29ac1585"
     },
     {
       "file": "src/modules/00a-visual-foundation-avatar-v2.js",
@@ -115,7 +115,7 @@
       "startLine": 1808,
       "endLine": 2074,
       "description": "Responsividade, AR, modos, qualidade, LOD e diagnóstico",
-      "sha256Body": "3a0d4be1edd7847627edae57899826b66d189572e81d5e6ea8e48ad189c299c1"
+      "sha256Body": "5e7d4f26fbc6773dd30392f8086cd7aa31b1ed85bf3e31b348d500a4fd4fb86d"
     },
     {
       "file": "src/modules/10-player-skills.js",
@@ -283,7 +283,7 @@
       "startLine": 0,
       "endLine": 0,
       "description": "Autoridade compartilhada de NPCs e trânsito, oficina global e estado visual multiplayer",
-      "sha256Body": "7a1b46996651267af1ea4f5534c5d9502631ced6117ea4a185c4e378d8fe19d4"
+      "sha256Body": "643905b06142ada32e5594d4a1e549557a3ddec833c4f383944645a651efdfed"
     },
     {
       "file": "src/modules/29-game-loop-controls-gamepad.js",

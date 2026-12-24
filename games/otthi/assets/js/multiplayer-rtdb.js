@@ -5,7 +5,7 @@ const APPROVED_CHAT_PHRASES=Object.freeze([
   'Oi!','Vamos brincar?','Quer correr?','Vamos estudar juntos?','Boa jogada!','Parabéns!','Até logo!','Vamos visitar minha casa?','Vamos pescar?','Vamos construir?'
 ]);
 const GM_MAX_ADD=1000000,GM_MAX_ITEMS=40,GM_CLAIM_TTL_MS=10*60*1000;
-const sanitizeRoom=value=>{if(window.OTTHI_CONFIG?.testMode===true)return String(window.OTTHI_CONFIG?.defaultRoom||'teste-muse');const clean=String(value||'bairro-central').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^a-z0-9-]/g,'-').replace(/-+/g,'-').replace(/^-|-$/g,'').slice(0,32);return VALID_ROOM_SET.has(clean)?clean:String(window.OTTHI_CONFIG?.defaultRoom||'bairro-central')};
+const sanitizeRoom=value=>{if(window.OTTHI_CONFIG?.testMode===true)return String(window.OTTHI_CONFIG?.defaultRoom||'teste-muse');const clean=String(value||'bairro-central').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^a-z0-9-]/g,'-').replace(/-+/g,'-').replace(/^-|-$/g,'').slice(0,32);return PHYSICAL_ROOM_IDS.includes(clean)?clean:String(window.OTTHI_CONFIG?.defaultRoom||'bairro-central')};
 let ROOM_ID=String(window.OTTHI_CONFIG?.defaultRoom||'bairro-central');
 const TEST_MODE=window.OTTHI_CONFIG?.testMode===true;
 const SESSION_TAG=TEST_MODE?String(window.OTTHI_CONFIG?.sessionTag||'teste-muse'):'';
@@ -14,7 +14,7 @@ const physicalRoomId=(logical=ROOM_ID)=>TEST_MODE&&PHYSICAL_ROOM_IDS.includes(St
 let WORLD=`rooms/${physicalRoomId()}`;
 const currentRoom=()=>ROOM_ID;
 const sessionFields=()=>TEST_MODE?{sessionTag:SESSION_TAG,build:String(window.OTTHI_CONFIG?.build||'')}:{};
-const sameSession=value=>!TEST_MODE||String(value?.sessionTag||'')===SESSION_TAG;
+const sameSession=value=>String(value?.sessionTag||'')===SESSION_TAG;
 const taggedPeer=uid=>!TEST_MODE||!!presenceCache[String(uid||'')];
 let api=null,app=null,auth=null,db=null,user=null,connected=false,connecting=null,connectionRepairing=null,presenceSweepTimer=0,refs={},unsubs=[],roomCountUnsubs=[],lastPresence=null,presenceWrite=0,slotTouchAt=0,progressTimer=0,pendingProgress=null,housesCache={},presenceCache={},roomCountsCache={},challengeCache={},sessionCache={},requestCache={},requestCooldown=new Map(),campfireCache={},extensionCache={},boatCache={},coopMissionCache={},blockedCache={},gmAdminCache={uid:'',allowed:false,checkedAt:0},accountModeration=null,parentalControls=guestParentalControls(),reauthenticatedAt=0,serverTimeOffset=0,activeBoatLock='',boatTouchAt=0,motionV2Cache={},worldV2Cache=null,worldAuthorityV2Cache=null,sportMatchesV2Cache={},motionV2Write=0,worldV2Write=0,eventV2Seq=0,networkBytesUp=0,networkBytesDown=0,networkWrites=0,networkReads=0,sportAuthorityTouch=new Map(),presencePending=new Map(),presenceHeartbeatTimer=0,lastPresenceResume=0;
 const dispatch=(name,detail)=>window.dispatchEvent(new CustomEvent(name,{detail}));

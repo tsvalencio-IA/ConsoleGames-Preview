@@ -416,7 +416,7 @@
     let trafficVisible=0,trafficHidden=0;
     const cullVehicleGroup=(group,keep,forceHide)=>{
       if(!group)return;
-      const show=!forceHide&&(keep||distance(group.position.x,group.position.z)<=ranges.vehicle);
+      const show=!forceHide&&(keep||distance(group.position.x,group.position.z)<=ranges.vehicle+(group.visible?Math.max(5,ranges.vehicle*.1):0));
       group.visible=show;if(show)trafficVisible++;else trafficHidden++;
     };
     for(const actor of world.ottoviasTraffic||[])cullVehicleGroup(actor?.group,false,!!actor?.taken);
