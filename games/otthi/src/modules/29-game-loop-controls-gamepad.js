@@ -55,6 +55,8 @@
     const started=performance.now(),wasRunning=running;
     showWorldLoading(85,'Preparando o entorno e os controles...');await nextPaint();
     try{running=true;updateWorldExpansion();}finally{running=wasRunning;}
+    // Economy material conversion belongs to loading, not a late playing frame.
+    if(typeof applyLowGpuMaterials==='function')applyLowGpuMaterials(true);
     lockStableSceneVisibility();freezeWorldFrustumCulling();updateCamera(1);updateVisualLOD();
     const expanded={ms:Math.round(performance.now()-started),npcs:world.npcs.length,trafficModels:completeTraffic.created.size};
     perf.expandedScenePreparation=expanded;

@@ -1,13 +1,13 @@
 {
   "version": 705,
-  "build": "705.28.53-teste-muse.18-ceia",
+  "build": "705.28.53-teste-muse.19-ceia",
   "javascript": [
     {
       "file": "src/modules/00-runtime-foundation.js",
       "startLine": 4,
       "endLine": 49,
       "description": "Runtime, utilitários, versão, storage e chaves de migração",
-      "sha256Body": "c24359bdca045a3e58323e69ebdda1e07d93c7ebdb9b30944e388f15820731e2"
+      "sha256Body": "979d95c307ca4384218a3631931b0bbf9ed39a72cdc44dc36214add3711fc152"
     },
     {
       "file": "src/modules/00a-visual-foundation-avatar-v2.js",
@@ -115,7 +115,7 @@
       "startLine": 1808,
       "endLine": 2074,
       "description": "Responsividade, AR, modos, qualidade, LOD e diagnóstico",
-      "sha256Body": "2c07ad9891035b919129f5c3a222feacf8a04b359a2271af8aaf97826f112be5"
+      "sha256Body": "3a0d4be1edd7847627edae57899826b66d189572e81d5e6ea8e48ad189c299c1"
     },
     {
       "file": "src/modules/10-player-skills.js",
@@ -290,7 +290,7 @@
       "startLine": 5124,
       "endLine": 5238,
       "description": "Loop principal, controles, gamepad e início do jogo",
-      "sha256Body": "f4546ad38a1a956ffbd76dc32223ca8170370dcb497b2aabff98d920e2ffe82b"
+      "sha256Body": "b3826fea4c27e7cea5ad77bb6ba5516c24212c067da3b658b46796ab79bd18aa"
     },
     {
       "file": "src/modules/30-pause-tests-public-api-bootstrap.js",

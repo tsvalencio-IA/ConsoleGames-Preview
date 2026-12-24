@@ -332,10 +332,10 @@
   }
   function updateCriticalSurfaceDistanceVisibility(){
     const focus=typeof otGamesFocus==='function'?otGamesFocus():player;
-    const flightRange=worldFlightHorizon(),range=flightRange||performanceDistanceRanges().critical,visited=new Set();let visible=0,hidden=0;
+    const flightRange=worldFlightHorizon(),range=flightRange||Math.max(performanceDistanceRanges().critical,typeof soloLight!=='undefined'&&soloLight?125:0),visited=new Set();let visible=0,hidden=0;
     for(const mesh of world.criticalSurfaces||[]){
       if(!mesh?.parent)continue;
-      if(mesh.userData?.otthiSplitCells){mesh.visible=false;hidden++;continue;}
+      if(mesh.userData?.otthiSplitCells||mesh.userData?.otthiMergedStatic){mesh.visible=false;hidden++;continue;}
       if(mesh.userData?.alwaysVisible===true||Number(mesh.renderOrder||0)>=900){mesh.visible=true;visible++;continue;}
       let radius=0;
       try{if(mesh.geometry&&!mesh.geometry.boundingSphere)mesh.geometry.computeBoundingSphere();radius=Number(mesh.geometry?.boundingSphere?.radius||0);const matrix=visualWorldMatrix(mesh,visited);distanceCullPosition.copy(mesh.geometry?.boundingSphere?.center||distanceCullPosition.set(0,0,0)).applyMatrix4(matrix);distanceCullScale.setFromMatrixScale(matrix);radius*=Math.max(Math.abs(distanceCullScale.x)||1,Math.abs(distanceCullScale.y)||1,Math.abs(distanceCullScale.z)||1);}catch{mesh.visible=true;visible++;continue;}
@@ -482,11 +482,11 @@
     return true;
   }
   function applyLowGpuMaterials(force=false){
-    if(!scene||!running)return;
+    if(!scene||(!running&&!force))return;
     const now=performance.now();
     // .13: varrer a cena inteira a cada 4s custava ~87ms/20s no profile;
     // superfície crítica nova é rara, no econômico 15s basta.
-    if(!force&&now-lowGpu.lastPass<(soloLight?60000:perf.mobile&&qualityTier()==='low'?15000:4000))return;
+    if(!force&&lowGpu.lastPass>0&&now-lowGpu.lastPass<(soloLight?60000:perf.mobile&&qualityTier()==='low'?15000:4000))return;
     lowGpu.lastPass=now;
     const split=perf.mobile&&qualityTier()==='low';
     const pendingSplit=[];
@@ -506,6 +506,10 @@
         let lambert=lowGpu.lambertCache.get(m.uuid);
         if(!lambert){
           lambert=new THREE.MeshLambertMaterial({color:m.color?m.color.clone():0xffffff,map:m.map||null,vertexColors:!!m.vertexColors,transparent:!!m.transparent,opacity:m.opacity,alphaTest:m.alphaTest||0,side:m.side,emissive:m.emissive?m.emissive.clone():0x000000,emissiveIntensity:m.emissiveIntensity??1});
+          // A simplificação de iluminação não pode remover o deslocamento de
+          // profundidade das faixas, fachadas e texturas em camadas.
+          for(const key of ['polygonOffset','polygonOffsetFactor','polygonOffsetUnits','depthTest','depthWrite','depthFunc','colorWrite','blending','blendSrc','blendDst','blendEquation','blendSrcAlpha','blendDstAlpha','blendEquationAlpha','premultipliedAlpha','alphaMap','aoMap','aoMapIntensity','lightMap','lightMapIntensity','emissiveMap','fog','shadowSide','dithering','wireframe'])if(key in m&&key in lambert)lambert[key]=m[key];
+          lambert.needsUpdate=true;
           lowGpu.lambertCache.set(m.uuid,lambert);
         }
         obj.userData.otthiOrigMaterial=m;obj.material=lambert;swapped++;
@@ -590,19 +594,22 @@
     for(const item of [...(world.resources||[]),...(world.crystals||[]),...(world.raceCoins||[]),...(world.challengeTokens||[]),...(world.fireballs||[]),...(world.waterSurfaces||[])])
       addRoot(item?.mesh||item?.group||item);
     const dynamicName=/npc|vehicle|carro|bus|onibus|metro|trem|train|boat|barco|plane|aviao|heli|balloon|balao|cable|teleferico|ferris|animal|enemy|inimigo|ghost|player|cloud|nuvem|water|agua|route|rota|waypoint|campfire|fogueira|police|policia|ambulance|ambulancia|kart|sport|family|familia|actor|traffic|transito|fireball|sky|ceu|sun|sol/i;
-    const records=[];
+    const records=[],criticalObjects=new Set(world.criticalSurfaces||[]);
     worldGroup.traverse(obj=>{
       if(!(obj.isMesh||obj.isLine||obj.isLineSegments||obj.isPoints))return;
+      if(!obj.visible||criticalObjects.has(obj)||obj.userData?.criticalSurface||obj.userData?.otthiSplitCells||obj.userData?.otthiSurfaceCell)return;
       if(!obj.frustumCulled||obj.isSkinnedMesh||obj.isInstancedMesh||obj.userData?.otthiMergedStatic||obj.userData?.otthiStaticCell)return;
       if(obj.userData?.alwaysVisible===true||obj.userData?.houseId||Number(obj.renderOrder||0)>=900)return;
       let node=obj,skip=false;
-      while(node&&node!==worldGroup){if(excluded.has(node)||dynamicName.test(node.name||'')){skip=true;break;}node=node.parent;}
+      while(node&&node!==worldGroup){if(!node.visible||excluded.has(node)||dynamicName.test(node.name||'')){skip=true;break;}node=node.parent;}
       if(skip)return;
       const radius=Number(obj.geometry?.boundingSphere?.radius||0);
       if(!Number.isFinite(radius)||radius>60)return;
+      obj.updateWorldMatrix(true,false);
       distanceCullScale.setFromMatrixScale(obj.matrixWorld);
       const scale=Math.max(Math.abs(distanceCullScale.x)||1,Math.abs(distanceCullScale.y)||1,Math.abs(distanceCullScale.z)||1);
-      records.push({obj,x:obj.matrixWorld.elements[12],z:obj.matrixWorld.elements[14],r:radius*scale});
+      distanceCullPosition.copy(obj.geometry?.boundingSphere?.center||distanceCullPosition.set(0,0,0)).applyMatrix4(obj.matrixWorld);
+      records.push({obj,x:distanceCullPosition.x,z:distanceCullPosition.z,r:radius*scale});
     });
     world.distanceCullObjects=records;perf.staticCullRegistered=records.length;perf.staticCullActive=false;
     // Estático registrado já é tratado como imóvel pelo culling (posição
@@ -639,14 +646,14 @@
     const tier=qualityTier();
     const range=!perf.mobile||worldFlightHorizon()?Infinity:tier==='low'?105:tier==='balanced'?175:Infinity;
     if(!Number.isFinite(range)){
-      if(perf.staticCullActive){for(const rec of records){rec.obj.visible=true;rec.obj.userData.otthiDistCulled=false;}perf.staticCullActive=false;perf.staticCulled=0;}
+      if(perf.staticCullActive){for(const rec of records)if(rec.obj.userData.otthiDistCulled&&!rec.obj.userData.otthiMergedStatic&&!rec.obj.userData.otthiSplitCells){rec.obj.visible=true;rec.obj.userData.otthiDistCulled=false;}perf.staticCullActive=false;perf.staticCulled=0;}
       return;
     }
     perf.staticCullActive=true;
     const focus=typeof otGamesFocus==='function'?otGamesFocus():player;
     let culled=0;
     for(const rec of records){
-      if(rec.obj.userData.otthiMergedStatic){rec.obj.visible=false;continue;}
+      if(rec.obj.userData.otthiMergedStatic||rec.obj.userData.otthiSplitCells){rec.obj.visible=false;continue;}if(rec.obj.userData.criticalSurface)continue;
       const margin=rec.obj.userData.otthiDistCulled?0:12;
       const show=Math.hypot(focus.x-rec.x,focus.z-rec.z)<=range+rec.r+margin;
       rec.obj.visible=show;rec.obj.userData.otthiDistCulled=!show;
@@ -906,13 +913,13 @@
     // Visibilidade das células por distância (frustum cuida do resto).
     for(const cell of staticMerge.cells.values()){
       const d=Math.hypot(focus.x-cell.x,focus.z-cell.z);
-      cell.mesh.visible=d<=105+cell.r;
+      cell.mesh.visible=d<=105+cell.r+(cell.mesh.visible?16:0);
     }
     // Agrupa candidatos perto do foco ainda não fundidos.
     const groups=new Map(),cellSize=32;
     for(const rec of world.distanceCullObjects||[]){
       const obj=rec.obj;
-      if(!obj.isMesh||obj.userData.otthiMergedStatic)continue;
+      if(!obj.isMesh||!obj.visible||obj.userData.otthiMergedStatic||obj.userData.otthiSplitCells||obj.userData.otthiSurfaceCell||obj.userData.criticalSurface||(world.criticalSurfaces||[]).includes(obj))continue;let parent=obj.parent,hiddenParent=false;while(parent&&parent!==worldGroup){if(!parent.visible){hiddenParent=true;break;}parent=parent.parent;}if(hiddenParent)continue;
       if(Math.hypot(focus.x-rec.x,focus.z-rec.z)>150)continue; // .15: célula só é visível até 105+r; fundir além disso é hitch sem desenho
       const material=Array.isArray(obj.material)?null:obj.material;
       if(!material||material.transparent||material.alphaTest>0)continue;
@@ -930,8 +937,7 @@
       if(group.records.length<2)continue; // .15: limiar 4->2; par do mesmo material/célula já economiza 1 draw call
       const mesh=buildStaticMergeGroup(group.records,group.material);
       if(!mesh)continue;
-      let x=0,z=0;for(const rec of group.records){x+=rec.x;z+=rec.z;}
-      x/=group.records.length;z/=group.records.length;
+      const center=mesh.geometry.boundingSphere?.center;let x=center?.x||0,z=center?.z||0;
       const r=mesh.geometry.boundingSphere?.radius||cellSize;
       staticMerge.cells.set(key,{mesh,records:group.records,x,z,r});
       for(const rec of group.records){rec.obj.userData.otthiMergedStatic=true;rec.obj.visible=false;}
@@ -977,7 +983,7 @@
       const [node,expanded]=stack.pop();
       if(!expanded){stack.push([node,true]);for(const child of node.children||[])stack.push([child,false]);continue;}
       let objects=1,meshes=0,triangles=0,minX=Infinity,maxX=-Infinity,minZ=Infinity,maxZ=-Infinity;
-      let bad=node!==worldGroup&&(excluded.has(node)||criticalSet.has(node)||node.isSkinnedMesh||node.isInstancedMesh||node.isSprite
+      let bad=node!==worldGroup&&((!node.visible&&!node.userData?.otthiDistCulled)||excluded.has(node)||criticalSet.has(node)||node.userData?.criticalSurface||node.userData?.otthiSplitCells||node.userData?.otthiMergedStatic||node.isSkinnedMesh||node.isInstancedMesh||node.isSprite
         ||node.userData?.alwaysVisible===true||node.userData?.otthiStaticCell||Number(node.renderOrder||0)>=900);
       if(node.isMesh){
         meshes=1;
@@ -1049,7 +1055,7 @@
       const margin=rec.obj.userData.otthiZoneSleeping?0:24;
       const show=d-rec.r<=range+margin;
       if(show&&rec.obj.userData.otthiZoneSleeping){rec.obj.visible=true;rec.obj.userData.otthiZoneSleeping=false;}
-      else if(!show&&!rec.obj.userData.otthiZoneSleeping){rec.obj.visible=false;rec.obj.userData.otthiZoneSleeping=true;}
+      else if(!show&&!rec.obj.userData.otthiZoneSleeping&&rec.obj.visible){rec.obj.visible=false;rec.obj.userData.otthiZoneSleeping=true;}
       if(!show){sleeping++;sleepObjects+=rec.objects;}
     }
     perf.zoneSleeping=sleeping;perf.zoneSleepObjects=sleepObjects;
