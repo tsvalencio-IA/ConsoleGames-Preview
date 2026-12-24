@@ -10,6 +10,14 @@
 // @otthi-module-body
   function isInteractionAvailable(entry) {
     if (!entry || entry.disabled || (typeof entry.available==='function'&&!entry.available())) return false;
+    if (soloLight) {
+      // Solo leve: nada de conversar com NPC invisível, pegar ônibus/metrô
+      // parado ou entrar em veículo de serviço/estacionado alheio.
+      if (['npc','bus','bus-stop','metro','fire','family'].includes(entry.type)) return false;
+      const id=String(entry.id||'');
+      if (id.startsWith('service-vehicle-')) return false;
+      if (id.startsWith('vehicle-')) { const vid=id.slice(8); if (!state.vehicles?.owned?.includes(vid)&&state.vehicles?.primaryId!==vid) return false; }
+    }
     if(entry.vehicleOnly&&!player.vehicle)return false;
     if (currentHouse) return entry.houseId === currentHouse.id || entry.globalInside;
     return !entry.houseId;

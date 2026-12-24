@@ -31,6 +31,7 @@
   if(!npc.mealProp&&action==='eat'){npc.mealProp=new THREE.Mesh(new THREE.SphereGeometry(.11,8,6),renderMat(0xd3a268));npc.mealProp.scale.y=.50;npc.mealProp.position.set(0,-.66,.07);l.rightArm.add(npc.mealProp);}if(npc.mealProp)npc.mealProp.visible=action==='eat';
  }
  function updateWorldResidents(){
+  if(soloLight)return; // solo leve: moradores não são criados nem simulados
   ensureWorldResidents();
   if(!worldResidents.ready||paused)return;
   const now=performance.now(),dt=Math.min(.10,Math.max(0,(now-(worldResidents.lastAt||now))/1000));

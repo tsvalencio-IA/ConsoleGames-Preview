@@ -4,6 +4,7 @@
  function trafficRouteMetrics(route){const lengths=route.map((p,i)=>Math.hypot(route[(i+1)%route.length].x-p.x,route[(i+1)%route.length].z-p.z));return {lengths,total:lengths.reduce((a,b)=>a+b,0)};}
  function trafficRoutePoint(route,fraction,metrics){const {lengths,total}=metrics||trafficRouteMetrics(route);let distance=((fraction%1)+1)%1*total;for(let i=0;i<route.length;i++){if(distance<=lengths[i]){const a=route[i],b=route[(i+1)%route.length],t=distance/(lengths[i]||1);return{x:lerp(a.x,b.x,t),z:lerp(a.z,b.z,t),index:i,heading:Math.atan2(b.x-a.x,b.z-a.z)};}distance-=lengths[i];}return{...route[0],index:0,heading:0};}
  function ensureCompleteBrazilTraffic(){
+   if(soloLight)return; // solo leve: catálogo de tráfego nem é construído
    if(!brazilCollection.ready||!worldExpansion.ready||!OTTOVIAS_RUNTIME.initialized||performance.now()<completeTraffic.nextAt)return;
    completeTraffic.models=Object.keys(window.OTBrazilVehicles.catalog);
    // Each first build of a catalog model is a frame hitch. On low/mobile,
@@ -71,10 +72,12 @@
    const span=heli?2.35:cargo?5.65:2.75;for(const[a,color]of[[1,0xe34538],[-1,0x41c391]]){const m=ell(new T.MeshBasicMaterial({color}),a*span,heli?.20:.52,0,.045,.045,.065);m.name=a===1?'port-red':'starboard-green';}mergeAirframeGlazing(g,glass);mergeTrafficStatic(g);for(const r of rotors)mergeTrafficStatic(r.group);g.userData.rotors=rotors;g.userData.civilian=true;g.userData.model=kind;g.userData.livery=livery;return g;
  }
  function ensureWorldAirTraffic(){
+   if(soloLight)return; // solo leve: sem tráfego aéreo simulado
    if(completeTraffic.ready||!worldExpansion.ready||!worldGroup)return;const specs=[['passeio-norte','light','tour',-40,-90,125,83,49,30,.1],['passeio-costa','light','tour',240,40,115,75,54,34,2.8],['carga-oeste','cargo','cargo',-130,-35,245,138,89,60,1.5],['carga-leste','cargo','cargo',160,10,220,160,105,65,4.4],['heli-passeio-centro','helicopter','tour',-20,25,90,62,34,32,3.6],['heli-passeio-costa','helicopter','tour',240,50,80,60,38,36,.5],['heli-ottovias','helicopter','ottovias',-130,-65,145,78,43,43,2.0],['patrulha-aerea-ottovias','light','ottovias',75,-40,150,112,66,52,1.0]];
    for(const[id,kind,livery,x,z,rx,rz,y,period,phase]of specs){const group=createCivilianAirframe(kind,livery);worldGroup.add(group);completeTraffic.air.push({id,kind,livery,group,x,z,rx,rz,y,period,phase});}world.airTraffic=completeTraffic.air;completeTraffic.ready=true;
  }
  function updateWorldAirTraffic(){
+   if(soloLight){for(const a of completeTraffic.air)a.group.visible=false;return;}
    ensureWorldAirTraffic();const seconds=Number(window.OTTHOS_RTDB?.serverNowMs?.()||Date.now())/1000,focus=otGamesFocus();for(const a of completeTraffic.air){const t=seconds/a.period+a.phase,dx=-a.rx*Math.sin(t),dz=a.rz*Math.cos(t),x=a.x+a.rx*Math.cos(t),z=a.z+a.rz*Math.sin(t),clearance=Math.max(a.y,Number(groundHeightAt(x,z)||0)+26);a.group.position.set(x,clearance+Math.sin(t*2)*2.0,z);a.group.rotation.set(a.kind==='helicopter'?-.055:Math.atan2(-4*Math.cos(t*2),Math.hypot(dx,dz)),Math.atan2(dx,dz),a.kind==='helicopter'?.035:-.10);a.group.visible=Math.hypot(focus.x-x,focus.z-z)<(a.kind==='cargo'?540:370);for(const rotor of a.group.userData.rotors)rotor.group.rotation[rotor.axis]=(seconds*rotor.speed)%(Math.PI*2);const beacon=a.group.getObjectByName('support-beacon');if(beacon)beacon.visible=Math.sin(seconds*7)>-.4;}
  }
  const completeTrafficPreviousUpdate=updateWorldExpansion;

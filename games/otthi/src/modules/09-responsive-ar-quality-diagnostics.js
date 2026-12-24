@@ -219,7 +219,7 @@
   }
   function requestedQuality(){return ['high','low','auto'].includes(state.settings.quality)?state.settings.quality:'auto';}
   function qualityLabel(){return requestedQuality()==='high'?'Alta':requestedQuality()==='low'?'Econômica':`Automática inteligente • ${qualityTier()==='high'?'Alta':qualityTier()==='low'?'Proteção':'Equilibrada'}`;}
-  function qualityTier(){const requested=requestedQuality();return requested==='high'?'high':requested==='low'?'low':perf.sessionTier;}
+  function qualityTier(){if(soloLight)return 'low';const requested=requestedQuality();return requested==='high'?'high':requested==='low'?'low':perf.sessionTier;}
   function performanceGovernorState(){return{mode:requestedQuality(),tier:qualityTier(),renderScale:+Number(perf.renderScale||1).toFixed(3),pressure:Number(perf.governorPressure||0),protections:Number(perf.governorProtections||0),recoveries:Number(perf.governorRecoveries||0),reason:String(perf.governorReason||''),rafHz:+Number(perf.rafHz||0).toFixed(1),simulationHz:+Number(perf.simulationHz||0).toFixed(1)};}
   function performanceGovernorProtect(reason='runtime-pressure',strength=1){
     if(requestedQuality()==='high')return performanceGovernorState();
@@ -369,6 +369,29 @@
   }
   function updateDynamicEntityVisibility(){
     const focus=typeof otGamesFocus==='function'?otGamesFocus():player;
+    if(soloLight){
+      // Solo leve: nenhum ator simulado é desenhado. Recursos/cristais
+      // (missão/inventário) e o veículo do jogador ficam de fora daqui.
+      let hidden=0;
+      const hide=group=>{if(group){group.visible=false;hidden++;}};
+      for(const npc of world.npcs||[])hide(npc?.group);
+      for(const enemy of world.enemies||[])hide(enemy?.group);
+      for(const animal of world.animals||[])hide(animal?.group||animal?.mesh);
+      for(const actor of world.ottoviasTraffic||[])hide(actor?.group);
+      for(const bus of world.buses||[])hide(bus?.group);
+      for(const list of [world.policeCars,world.fireTrucks,world.ambulances])for(const v of list||[])if(!v?.occupied&&!(player.vehicle&&player.car.id===v?.id))hide(v?.group);
+      for(const air of world.airTraffic||[])hide(air?.group);
+      for(const ghost of world.ghosts?.values?.()||[])hide(ghost);
+      // Companheiros da família: rigs HQ (censo solo: 4 SkinnedMesh,
+      // 268k tri com visible=true) — o loop nem chama updateFamilyAdventure
+      // no solo, então esconder aqui, no passe de visibilidade.
+      if(typeof familyWorld!=='undefined')for(const a of Object.values(familyWorld.actors||{})){hide(a.group);hide(a.shadow);hide(a.label);}
+      const ranges=performanceDistanceRanges(),distance=(x,z)=>Math.hypot(focus.x-Number(x||0),focus.z-Number(z||0));let visible=0;
+      for(const resource of world.resources||[]){const object=resource?.mesh;if(!object)continue;const show=!resource.collected&&distance(resource.x,resource.z)<=ranges.resource;object.visible=show;if(show)visible++;else hidden++;}
+      for(const crystal of world.crystals||[]){const object=crystal?.mesh;if(!object)continue;const show=!crystal.got&&distance(crystal.x,crystal.z)<=ranges.crystal;object.visible=show;if(show)visible++;else hidden++;}
+      perf.trafficVisible=0;perf.trafficHidden=hidden;perf.dynamicVisible=visible;perf.dynamicHidden=hidden;
+      return{visible,hidden,ranges};
+    }
     const ranges=performanceDistanceRanges(),distance=(x,z)=>Math.hypot(focus.x-Number(x||0),focus.z-Number(z||0));let visible=0,hidden=0;
     for(const npc of world.npcs||[]){if(!npc?.group)continue;if(npc.coopRaceBot&&!npc.coopRaceMode){npc.group.visible=false;hidden++;continue;}const keep=!!npc.passengerMode||!!npc.following||!!npc.coopRaceMode,insideOk=!npc.interiorOnlyHouseId||currentHouse?.id===npc.interiorOnlyHouseId,show=insideOk&&(keep||distance(npc.group.position.x,npc.group.position.z)<=ranges.npc);npc.group.visible=show;if(show)visible++;else hidden++;}
     for(const resource of world.resources||[]){const object=resource?.mesh;if(!object)continue;const show=!resource.collected&&distance(resource.x,resource.z)<=ranges.resource;object.visible=show;if(show)visible++;else hidden++;}
@@ -452,7 +475,7 @@
     const now=performance.now();
     // .13: varrer a cena inteira a cada 4s custava ~87ms/20s no profile;
     // superfície crítica nova é rara, no econômico 15s basta.
-    if(!force&&now-lowGpu.lastPass<(perf.mobile&&qualityTier()==='low'?15000:4000))return;
+    if(!force&&now-lowGpu.lastPass<(soloLight?60000:perf.mobile&&qualityTier()==='low'?15000:4000))return;
     lowGpu.lastPass=now;
     const split=perf.mobile&&qualityTier()==='low';
     const pendingSplit=[];
@@ -497,7 +520,7 @@
     updateCriticalSurfaceDistanceVisibility();updateDynamicEntityVisibility();
     updateManagedOutlineVisibility();
     const glowVisible=visualQualityProfile(qualityTier()).glows;for(const light of world.glows){if(light?.parent)light.visible=glowVisible;}
-    if(world.clouds){const max=qualityTier()==='high'?8:qualityTier()==='balanced'?6:4;world.clouds.forEach((cloud,i)=>cloud.group.visible=i<max);}
+    if(world.clouds){const max=soloLight?0:qualityTier()==='high'?8:qualityTier()==='balanced'?6:4;world.clouds.forEach((cloud,i)=>cloud.group.visible=i<max);}
   }
 
   function configureHiddenWorldTransforms(){
@@ -980,7 +1003,7 @@
     perf.zoneRegisterMs=Math.round(performance.now()-started);
   }
   function updateZoneSleep(){
-    if(performance.now()-zoneSleep.registeredAt>(qualityTier()==='low'?30000:12000))registerZoneSleepRoots(); // .13: re-registro varre a cena; 30s no econômico
+    if(performance.now()-zoneSleep.registeredAt>(soloLight?120000:qualityTier()==='low'?30000:12000))registerZoneSleepRoots(); // .13: re-registro varre a cena; 30s no econômico
     const tier=qualityTier();
     const range=!perf.mobile||worldFlightHorizon()?Infinity:tier==='low'?120:tier==='balanced'?230:Infinity;
     if(!Number.isFinite(range)){
@@ -1055,7 +1078,7 @@
   function updateVisualLOD(){
     // Objetos criados depois do freeze inicial (expansão do mundo, catálogo)
     // nunca entravam no culling estático: re-registra a cada 12s.
-    if(performance.now()-(perf.staticCullRegisteredAt||0)>(qualityTier()==='low'?30000:12000))registerStaticDistanceCullObjects(); // .13 idem
+    if(performance.now()-(perf.staticCullRegisteredAt||0)>(soloLight?120000:qualityTier()==='low'?30000:12000))registerStaticDistanceCullObjects(); // .13 idem
     applyLowGpuMaterials();
     updateStaticDistanceVisibility();
     updateStaticCellMerge();

@@ -8,7 +8,19 @@
   function regionalRouteVisible(){
     return false;
   }
-  const OTTHI_GAME_WEB_BUILD = '705.28.53-teste-muse.15';
+  const OTTHI_GAME_WEB_BUILD = '705.28.53-teste-muse.16';
+  // .16 MODO SOLO LEVE: flag global da sessão. Ligada só pelo botão
+  // "JOGAR SOZINHO (LEVE)"; não grava em save nem muda a qualidade salva.
+  // Quem lê: qualidade (09), multiplayer (28), loop (29), tráfego (49/50/55),
+  // residentes/vida urbana (59/86), família (41) e visibilidade dinâmica (09).
+  let soloLight=false;
+  window.OTTHI_SOLO_LIGHT=false;
+  function setSoloLight(on){
+    soloLight=!!on;window.OTTHI_SOLO_LIGHT=soloLight;
+    document.body?.classList?.toggle('otthi-solo-light',soloLight);
+    if(soloLight){try{window.OTTHOS_RTDB?.disconnect?.();}catch{}}
+    return soloLight;
+  }
   window.OTTHI_GAME_VERSION = 705;
   window.OTTHI_GAME_BUILD = OTTHI_GAME_WEB_BUILD;
   const OTTHI_INDEX_BUILD = document.documentElement?.dataset?.otthiBuild || '';
@@ -1028,7 +1040,7 @@
 
   const els = {
     lobby: $('#lobby'), game: $('#game'), stage: $('#stage'), screenTint: $('#screenTint'),
-    playBtn: $('#playBtn'), continueBtn: $('#continueBtn'), rioPretoPlayBtn: $('#rioPretoPlayBtn'), installBtn: $('#installBtn'), installHint: $('#installHint'),
+    playBtn: $('#playBtn'), soloBtn: $('#soloBtn'), continueBtn: $('#continueBtn'), rioPretoPlayBtn: $('#rioPretoPlayBtn'), installBtn: $('#installBtn'), installHint: $('#installHint'),
     arBtn: $('#arBtn'), quizBtn: $('#quizBtn'), collectionBtn: $('#collectionBtn'), avatarBtn: $('#avatarBtn'), accountBtn: $('#accountBtn'), moldsBtn: $('#moldsBtn'), howBtn: $('#howBtn'), settingsBtn: $('#settingsBtn'),
     lobbyLevel: $('#lobbyLevel'), lobbyCoins: $('#lobbyCoins'), lobbyRep: $('#lobbyRep'), lobbyMedals: $('#lobbyMedals'), lobbyPlayerName: $('#lobbyPlayerName'), profileNameBtn: $('#profileNameBtn'), accountStatusLabel: $('#accountStatusLabel'),
     hudLevel: $('#hudLevel'), xpFill: $('#xpFill'), xpText: $('#xpText'), hudCoins: $('#hudCoins'), hudPlayerName: $('#hudPlayerName'),
@@ -4370,7 +4382,7 @@
   }
   function requestedQuality(){return ['high','low','auto'].includes(state.settings.quality)?state.settings.quality:'auto';}
   function qualityLabel(){return requestedQuality()==='high'?'Alta':requestedQuality()==='low'?'Econômica':`Automática inteligente • ${qualityTier()==='high'?'Alta':qualityTier()==='low'?'Proteção':'Equilibrada'}`;}
-  function qualityTier(){const requested=requestedQuality();return requested==='high'?'high':requested==='low'?'low':perf.sessionTier;}
+  function qualityTier(){if(soloLight)return 'low';const requested=requestedQuality();return requested==='high'?'high':requested==='low'?'low':perf.sessionTier;}
   function performanceGovernorState(){return{mode:requestedQuality(),tier:qualityTier(),renderScale:+Number(perf.renderScale||1).toFixed(3),pressure:Number(perf.governorPressure||0),protections:Number(perf.governorProtections||0),recoveries:Number(perf.governorRecoveries||0),reason:String(perf.governorReason||''),rafHz:+Number(perf.rafHz||0).toFixed(1),simulationHz:+Number(perf.simulationHz||0).toFixed(1)};}
   function performanceGovernorProtect(reason='runtime-pressure',strength=1){
     if(requestedQuality()==='high')return performanceGovernorState();
@@ -4520,6 +4532,29 @@
   }
   function updateDynamicEntityVisibility(){
     const focus=typeof otGamesFocus==='function'?otGamesFocus():player;
+    if(soloLight){
+      // Solo leve: nenhum ator simulado é desenhado. Recursos/cristais
+      // (missão/inventário) e o veículo do jogador ficam de fora daqui.
+      let hidden=0;
+      const hide=group=>{if(group){group.visible=false;hidden++;}};
+      for(const npc of world.npcs||[])hide(npc?.group);
+      for(const enemy of world.enemies||[])hide(enemy?.group);
+      for(const animal of world.animals||[])hide(animal?.group||animal?.mesh);
+      for(const actor of world.ottoviasTraffic||[])hide(actor?.group);
+      for(const bus of world.buses||[])hide(bus?.group);
+      for(const list of [world.policeCars,world.fireTrucks,world.ambulances])for(const v of list||[])if(!v?.occupied&&!(player.vehicle&&player.car.id===v?.id))hide(v?.group);
+      for(const air of world.airTraffic||[])hide(air?.group);
+      for(const ghost of world.ghosts?.values?.()||[])hide(ghost);
+      // Companheiros da família: rigs HQ (censo solo: 4 SkinnedMesh,
+      // 268k tri com visible=true) — o loop nem chama updateFamilyAdventure
+      // no solo, então esconder aqui, no passe de visibilidade.
+      if(typeof familyWorld!=='undefined')for(const a of Object.values(familyWorld.actors||{})){hide(a.group);hide(a.shadow);hide(a.label);}
+      const ranges=performanceDistanceRanges(),distance=(x,z)=>Math.hypot(focus.x-Number(x||0),focus.z-Number(z||0));let visible=0;
+      for(const resource of world.resources||[]){const object=resource?.mesh;if(!object)continue;const show=!resource.collected&&distance(resource.x,resource.z)<=ranges.resource;object.visible=show;if(show)visible++;else hidden++;}
+      for(const crystal of world.crystals||[]){const object=crystal?.mesh;if(!object)continue;const show=!crystal.got&&distance(crystal.x,crystal.z)<=ranges.crystal;object.visible=show;if(show)visible++;else hidden++;}
+      perf.trafficVisible=0;perf.trafficHidden=hidden;perf.dynamicVisible=visible;perf.dynamicHidden=hidden;
+      return{visible,hidden,ranges};
+    }
     const ranges=performanceDistanceRanges(),distance=(x,z)=>Math.hypot(focus.x-Number(x||0),focus.z-Number(z||0));let visible=0,hidden=0;
     for(const npc of world.npcs||[]){if(!npc?.group)continue;if(npc.coopRaceBot&&!npc.coopRaceMode){npc.group.visible=false;hidden++;continue;}const keep=!!npc.passengerMode||!!npc.following||!!npc.coopRaceMode,insideOk=!npc.interiorOnlyHouseId||currentHouse?.id===npc.interiorOnlyHouseId,show=insideOk&&(keep||distance(npc.group.position.x,npc.group.position.z)<=ranges.npc);npc.group.visible=show;if(show)visible++;else hidden++;}
     for(const resource of world.resources||[]){const object=resource?.mesh;if(!object)continue;const show=!resource.collected&&distance(resource.x,resource.z)<=ranges.resource;object.visible=show;if(show)visible++;else hidden++;}
@@ -4603,7 +4638,7 @@
     const now=performance.now();
     // .13: varrer a cena inteira a cada 4s custava ~87ms/20s no profile;
     // superfície crítica nova é rara, no econômico 15s basta.
-    if(!force&&now-lowGpu.lastPass<(perf.mobile&&qualityTier()==='low'?15000:4000))return;
+    if(!force&&now-lowGpu.lastPass<(soloLight?60000:perf.mobile&&qualityTier()==='low'?15000:4000))return;
     lowGpu.lastPass=now;
     const split=perf.mobile&&qualityTier()==='low';
     const pendingSplit=[];
@@ -4648,7 +4683,7 @@
     updateCriticalSurfaceDistanceVisibility();updateDynamicEntityVisibility();
     updateManagedOutlineVisibility();
     const glowVisible=visualQualityProfile(qualityTier()).glows;for(const light of world.glows){if(light?.parent)light.visible=glowVisible;}
-    if(world.clouds){const max=qualityTier()==='high'?8:qualityTier()==='balanced'?6:4;world.clouds.forEach((cloud,i)=>cloud.group.visible=i<max);}
+    if(world.clouds){const max=soloLight?0:qualityTier()==='high'?8:qualityTier()==='balanced'?6:4;world.clouds.forEach((cloud,i)=>cloud.group.visible=i<max);}
   }
 
   function configureHiddenWorldTransforms(){
@@ -5131,7 +5166,7 @@
     perf.zoneRegisterMs=Math.round(performance.now()-started);
   }
   function updateZoneSleep(){
-    if(performance.now()-zoneSleep.registeredAt>(qualityTier()==='low'?30000:12000))registerZoneSleepRoots(); // .13: re-registro varre a cena; 30s no econômico
+    if(performance.now()-zoneSleep.registeredAt>(soloLight?120000:qualityTier()==='low'?30000:12000))registerZoneSleepRoots(); // .13: re-registro varre a cena; 30s no econômico
     const tier=qualityTier();
     const range=!perf.mobile||worldFlightHorizon()?Infinity:tier==='low'?120:tier==='balanced'?230:Infinity;
     if(!Number.isFinite(range)){
@@ -5206,7 +5241,7 @@
   function updateVisualLOD(){
     // Objetos criados depois do freeze inicial (expansão do mundo, catálogo)
     // nunca entravam no culling estático: re-registra a cada 12s.
-    if(performance.now()-(perf.staticCullRegisteredAt||0)>(qualityTier()==='low'?30000:12000))registerStaticDistanceCullObjects(); // .13 idem
+    if(performance.now()-(perf.staticCullRegisteredAt||0)>(soloLight?120000:qualityTier()==='low'?30000:12000))registerStaticDistanceCullObjects(); // .13 idem
     applyLowGpuMaterials();
     updateStaticDistanceVisibility();
     updateStaticCellMerge();
@@ -5693,6 +5728,14 @@
   // ===== MODULE: 12-world-resources-nature.js =====
   function isInteractionAvailable(entry) {
     if (!entry || entry.disabled || (typeof entry.available==='function'&&!entry.available())) return false;
+    if (soloLight) {
+      // Solo leve: nada de conversar com NPC invisível, pegar ônibus/metrô
+      // parado ou entrar em veículo de serviço/estacionado alheio.
+      if (['npc','bus','bus-stop','metro','fire','family'].includes(entry.type)) return false;
+      const id=String(entry.id||'');
+      if (id.startsWith('service-vehicle-')) return false;
+      if (id.startsWith('vehicle-')) { const vid=id.slice(8); if (!state.vehicles?.owned?.includes(vid)&&state.vehicles?.primaryId!==vid) return false; }
+    }
     if(entry.vehicleOnly&&!player.vehicle)return false;
     if (currentHouse) return entry.houseId === currentHouse.id || entry.globalInside;
     return !entry.houseId;
@@ -6979,7 +7022,7 @@
   // Each bar extends along its hinge's positive local X axis; positive
   // Z rotation raises its tip in world Y, negative rotation buries it.
   function ottoviasGateAngle(open){return open?Math.PI*.46:0;}
-  function updateOttoviasHighway(dt){if(!OTTOVIAS_RUNTIME.initialized)return;const now=Date.now(),data=state.ottovias||ensureOttoviasState();updateOttoviasVisibility();if(typeof sharedWorldIsAuthority!=='function'||sharedWorldIsAuthority())updateOttoviasTraffic(dt);michelleObserveWorld();updateMichelleOttovias();for(const toll of OTTOVIAS_RUNTIME.tolls.values()){const open=now<toll.openUntil,target=ottoviasGateAngle(open);for(const arm of toll.gates)arm.rotation.z=lerp(arm.rotation.z,target,Math.min(1,dt*7));updateOttoviasTollPassage(toll,now);}
+  function updateOttoviasHighway(dt){if(!OTTOVIAS_RUNTIME.initialized)return;const now=Date.now(),data=state.ottovias||ensureOttoviasState();updateOttoviasVisibility();if(!soloLight){if(typeof sharedWorldIsAuthority!=='function'||sharedWorldIsAuthority())updateOttoviasTraffic(dt);michelleObserveWorld();updateMichelleOttovias();}else for(const v of OTTOVIAS_RUNTIME.traffic||[])if(v.group)v.group.visible=false;for(const toll of OTTOVIAS_RUNTIME.tolls.values()){const open=now<toll.openUntil,target=ottoviasGateAngle(open);for(const arm of toll.gates)arm.rotation.z=lerp(arm.rotation.z,target,Math.min(1,dt*7));updateOttoviasTollPassage(toll,now);}
     if(player.vehicle){const info=ottoviasNearestInfo(player.x,player.z);if(info&&info.distance<Number(info.width||12)/2+3){if(info.biome!==OTTOVIAS_RUNTIME.lastBiome){OTTOVIAS_RUNTIME.lastBiome=info.biome;const labels={city:'Travessia Urbana',desert:'Trecho Deserto',field:'Trecho Campo',snow:'Trecho Neve',beach:'Trecho Praia',country:'Trecho Rural'};if(labels[info.biome]&&now-OTTOVIAS_RUNTIME.lastNoticeAt>2200){OTTOVIAS_RUNTIME.lastNoticeAt=now;toast(`OTTOVIAS • ${labels[info.biome]}`,'good',1300);}}}}
     if(data.tour.active&&now-OTTOVIAS_RUNTIME.tourCheckAt>300){OTTOVIAS_RUNTIME.tourCheckAt=now;const target=ottoviasTourTarget();if(target){const p=worldLayoutPoint(target.point),d=Math.hypot(player.x-p.x,player.z-p.z);if(d<10){if(data.tour.index>=OTTOVIAS_TOUR_STOPS.length-1){completeOttoviasTour();}else{data.tour.index++;saveState(true);const next=ottoviasTourTarget();toast(`Michelle: trecho confirmado. Próximo: ${next.icon} ${next.name}.`,'good',2200);ottoviasSetTourWaypoint();}}}}
     if(data.communication.active&&now-OTTOVIAS_RUNTIME.communicationCheckAt>360){OTTOVIAS_RUNTIME.communicationCheckAt=now;const target=ottoviasCommunicationTarget();if(target){const p=worldLayoutPoint(target.point),d=Math.hypot(player.x-p.x,player.z-p.z),stops=ottoviasCommunicationStops(data.communication.mode);if(d<9){if(data.communication.index>=stops.length-1){completeOttoviasCommunicationMission();}else{data.communication.index++;saveState(true);const next=ottoviasCommunicationTarget();toast(`Michelle: pauta registrada. Próximo: ${next.icon} ${next.name}.`,'good',2300);ottoviasSetCommunicationWaypoint();}}}}
@@ -8322,9 +8365,9 @@
     registerInteractable({id:'shore-fishing',type:'fishing',icon:'🎣',label:'Pescar na margem',x:pier.x+2,z:pier.z-5.6,radius:3.2,priority:160,action:()=>startFishing('shore')});createShoreFishingLife();if(compact)buildCompactRioWaterfront();else createBoatModel();
   }
   function restoreLifeExpansion(){for(const c of state.campfires){if(Number(c.expiresAt||0)>Date.now())spawnCampfire(c);if(c.cooking&&Number(c.cooking.endsAt||0)<=Date.now())finishCampfireCooking(c,c.cooking.id);}for(const e of state.houseExtensions)spawnHouseExtension(e);}
-  function updateLifeActivities(dt){updateShoreFishers(dt);world.activityAcc+=dt;if(world.activityAcc<.5)return;world.activityAcc=0;const now=Date.now();for(const c of [...world.campfires]){if(c.flame)c.flame.scale.y=.85+Math.sin(performance.now()*.009+c.data.x)*.18;if(c.data.cooking&&Number(c.data.cooking.endsAt||0)<=now)finishCampfireCooking(c.data,c.data.cooking.id);if(Number(c.data.expiresAt||0)<=now){c.data.expired=true;c.interactable.disabled=true;worldGroup.remove(c.group);world.campfires=world.campfires.filter(x=>x!==c);if(!c.data.remote)state.campfires=state.campfires.filter(x=>x.id!==c.data.id);}}
-    for(const a of world.animals){if(!a.available&&a.respawnAt<=now){a.available=true;a.group.visible=true;}if(a.available){a.group.rotation.y+=Math.sin(performance.now()*.0005+a.x)*.004;}}
-    if(Math.random()<.08&&state.campfires.length!==world.campfires.filter(c=>!c.data.remote).length){saveState();window.OTTHOS_RTDB?.syncCampfires?.(state.campfires);}
+  function updateLifeActivities(dt){if(!soloLight)updateShoreFishers(dt);world.activityAcc+=dt;if(world.activityAcc<.5)return;world.activityAcc=0;const now=Date.now();for(const c of [...world.campfires]){if(c.flame)c.flame.scale.y=.85+Math.sin(performance.now()*.009+c.data.x)*.18;if(c.data.cooking&&Number(c.data.cooking.endsAt||0)<=now)finishCampfireCooking(c.data,c.data.cooking.id);if(Number(c.data.expiresAt||0)<=now){c.data.expired=true;c.interactable.disabled=true;worldGroup.remove(c.group);world.campfires=world.campfires.filter(x=>x!==c);if(!c.data.remote)state.campfires=state.campfires.filter(x=>x.id!==c.data.id);}}
+    for(const a of soloLight?[]:world.animals){if(!a.available&&a.respawnAt<=now){a.available=true;a.group.visible=true;}if(a.available){a.group.rotation.y+=Math.sin(performance.now()*.0005+a.x)*.004;}}
+    if(!soloLight&&Math.random()<.08&&state.campfires.length!==world.campfires.filter(c=>!c.data.remote).length){saveState();window.OTTHOS_RTDB?.syncCampfires?.(state.campfires);}
   }
 
   // ===== MODULE: 20-world-build-cloud-houses.js =====
@@ -10659,7 +10702,7 @@
 
   // ===== MODULE: 28-multiplayer-social-online.js =====
   function multiplayerGameLabel(type){return type==='portuguese'?'Português Kids':type==='english'?'English Kids':'Matemática Kids';}
-  function guardianMultiplayerAllowed(){return state.guardian?.multiplayerEnabled!==false;}
+  function guardianMultiplayerAllowed(){return !soloLight&&state.guardian?.multiplayerEnabled!==false;}
   function guardianCommunicationAllowed(){return guardianMultiplayerAllowed()&&state.guardian?.communicationEnabled!==false;}
   function guardianChatAllowed(){return guardianCommunicationAllowed()&&state.guardian?.chatEnabled!==false;}
   function publicPlayerName(){
@@ -10737,7 +10780,7 @@
   function maybeShowMultiplayerResult(session){const players=Object.values(session.players||{}),uid=window.OTTHOS_RTDB?.uid;if(players.length<2||!players.every(p=>p.finished))return;if(!session.result){window.OTTHOS_RTDB?.finalizeGameSession?.(session.id);return;}const mine=session.players?.[uid],other=Object.entries(session.players||{}).find(([id])=>id!==uid)?.[1],entry=rememberMatchResult(session),won=!session.result.draw&&session.result.winnerUid===uid,draw=!!session.result.draw;if(entry&&!entry.rewarded&&won){entry.rewarded=true;state.learning.multiplayerWins=(state.learning.multiplayerWins||0)+1;addCoins(80);addXP(60);}saveState(true);if(shownGameResults.has(session.id))return;shownGameResults.add(session.id);openModal(draw?'Empate!':won?'Você venceu!':`${session.result.winnerName||'Adversário'} venceu`,`<div class="duel-result"><div>${draw?'🤝':won?'🏆':'🎮'}</div><h3>${mine?.score||0} × ${other?.score||0}</h3><p><b>Vencedor registrado:</b> ${escapeHtml(draw?'Empate':session.result.winnerName||'Jogador')}</p><small>${won?'Você ganhou 80 moedas e 60 XP.':'O resultado ficou salvo no histórico de duelos.'}</small><button class="btn primary" data-duel-close>Continuar no mundo</button><button class="btn" data-duel-history>Ver histórico</button></div>`,root=>{$('[data-duel-close]',root).onclick=closeModal;$('[data-duel-history]',root).onclick=openSocialHub;});}
   function currentOnlineRoom(){return normalizeRoomId(multiplayerState.room||window.OTTHOS_RTDB?.getRoom?.()||state.multiplayer.room);}
   function multiplayerStatusText(){const roomName=roomDisplayName(currentOnlineRoom());if(multiplayerState.connected)return`${roomName} • ${multiplayerState.count||1} online`;if(window.OTTHOS_RTDB?.configured)return multiplayerState.error?`Offline: ${multiplayerState.error}`:`Conectando ao ${roomName}...`;return'Firebase indisponível';}
-  function updateMultiplayerBadge(){if(!els.multiplayerBadge)return;els.multiplayerBadge.classList.toggle('online',multiplayerState.connected);els.multiplayerBadge.classList.toggle('offline',!multiplayerState.connected);const label=$('span',els.multiplayerBadge);if(label)label.textContent=multiplayerState.connected?`${multiplayerState.count||1} online`:'Offline';}
+  function updateMultiplayerBadge(){if(!els.multiplayerBadge)return;els.multiplayerBadge.classList.toggle('online',multiplayerState.connected);els.multiplayerBadge.classList.toggle('offline',!multiplayerState.connected);const label=$('span',els.multiplayerBadge);if(label)label.textContent=soloLight?'Solo leve':multiplayerState.connected?`${multiplayerState.count||1} online`:'Offline';}
   function onlinePlayers(){return [...remotePresence.entries()].map(([uid,data])=>{const ghost=world.ghosts.get(uid);return{uid,name:remotePlayerName(data.name||ghost?.userData?.displayName,uid),reconnecting:!!data.connectionUnstable,distance:ghost?Math.hypot(player.x-ghost.position.x,player.z-ghost.position.z):Math.hypot(player.x-(data.x||0),player.z-(data.z||0))}}).sort((a,b)=>a.distance-b.distance);}
   function onlinePlayerListHtml(players=onlinePlayers()){return players.length?players.map(p=>`<button class="online-player-card" data-online-player="${p.uid}" ${p.reconnecting?'disabled aria-disabled="true"':''}><span>👤</span><b>${escapeHtml(p.name)}</b><small>${p.reconnecting?'SINAL INSTÁVEL · RECONECTANDO':Math.round(p.distance)+' m'}</small></button>`).join(''):'<p>Nenhum outro jogador apareceu ainda. Abra o jogo em outro celular usando o mesmo Firebase.</p>';}
   function bindOnlinePlayerCards(root=els.modalBody){$$('[data-online-player]',root).forEach(btn=>btn.onclick=()=>{const uid=btn.dataset.onlinePlayer,ghost=world.ghosts.get(uid);if(ghost)openRemotePlayerActions(uid,ghost);});}
@@ -11301,28 +11344,28 @@
       const before=compact?{x:player.x,z:player.z}:player;
       if(typeof otGames!=='undefined'&&otGames.active)updateOtGames(dt);else updatePlayer(dt);
       if(compact)updateCompactRio(dt,before);
-      if(!perf.frameBuckets?.has('mp')){perf.frameBuckets?.add('mp');if(typeof updateMultiplayerNetworkV2==='function')updateMultiplayerNetworkV2(dt);if(typeof updateMultiplayerRenderV2==='function')updateMultiplayerRenderV2(dt);}perf.cameraAcc=Number(perf.cameraAcc||0)+dt;if(typeof updateOtthiWorldEnvironment==='function')updateOtthiWorldEnvironment(dt);if(typeof updateWorldCampaign==='function')updateWorldCampaign(dt);if(typeof updateWorldVenues==='function')updateWorldVenues();perf.expansionAcc=Number(perf.expansionAcc||0)+dt;const expansionRate=tier==='low'?1/10:1/30;if(perf.expansionAcc>=expansionRate&&!(perf.frameBuckets?.has('expansion'))){perf.frameBuckets?.add('expansion');const accumulated=perf.expansionAcc;perf.expansionAcc%=expansionRate;perf.expansionStep=accumulated-perf.expansionAcc;try{if(typeof updateWorldExpansion==='function')updateWorldExpansion();}finally{perf.expansionStep=0;}}if(typeof updateTrafficVehicleTaking==='function')updateTrafficVehicleTaking();if(typeof updateWorldHeroAdventure==='function')updateWorldHeroAdventure(dt);
+      if(!soloLight&&!perf.frameBuckets?.has('mp')){perf.frameBuckets?.add('mp');if(typeof updateMultiplayerNetworkV2==='function')updateMultiplayerNetworkV2(dt);if(typeof updateMultiplayerRenderV2==='function')updateMultiplayerRenderV2(dt);}perf.cameraAcc=Number(perf.cameraAcc||0)+dt;if(typeof updateOtthiWorldEnvironment==='function')updateOtthiWorldEnvironment(dt);if(typeof updateWorldCampaign==='function')updateWorldCampaign(dt);if(typeof updateWorldVenues==='function')updateWorldVenues();perf.expansionAcc=Number(perf.expansionAcc||0)+dt;const expansionRate=soloLight?1/2:tier==='low'?1/10:1/30;if(perf.expansionAcc>=expansionRate&&!(perf.frameBuckets?.has('expansion'))){perf.frameBuckets?.add('expansion');const accumulated=perf.expansionAcc;perf.expansionAcc%=expansionRate;perf.expansionStep=accumulated-perf.expansionAcc;try{if(typeof updateWorldExpansion==='function')updateWorldExpansion();}finally{perf.expansionStep=0;}}if(!soloLight&&typeof updateTrafficVehicleTaking==='function')updateTrafficVehicleTaking();if(typeof updateWorldHeroAdventure==='function')updateWorldHeroAdventure(dt);
       if(typeof updateFamilyCarry==='function')updateFamilyCarry();
       if(buildMode)updateBuildPreview();
       if(fishingSession||fishingVisual?.active)updateFishingVisual(dt);
       if(player.vehicle||player.boating||engineAudio)updateVehicleFX(dt);
-      if(typeof updateWorkshopMechanicActions==='function')updateWorkshopMechanicActions(dt);if(typeof updateSharedWorldReplica==='function')updateSharedWorldReplica(dt);
+      if(typeof updateWorkshopMechanicActions==='function')updateWorkshopMechanicActions(dt);if(!soloLight&&typeof updateSharedWorldReplica==='function')updateSharedWorldReplica(dt);
       if(typeof fxParticles!=='undefined'&&fxParticles.length)updateFX(dt);
       if(world.fireballs?.length)updateFireballs(dt);
-      if(activeRace)updateRace(dt);if(typeof updateCoopVisuals==='function')updateCoopVisuals(dt);if(typeof updateWorldSportsV704==='function')updateWorldSportsV704(dt);if(typeof updateOttoviasHighway==='function')updateOttoviasHighway(dt);
+      if(activeRace)updateRace(dt);if(!soloLight&&typeof updateCoopVisuals==='function')updateCoopVisuals(dt);if(typeof updateWorldSportsV704==='function')updateWorldSportsV704(dt);if(typeof updateOttoviasHighway==='function')updateOttoviasHighway(dt);
 
       perf.uiAcc+=dt;const uiRate=tier==='high'?1/20:tier==='balanced'?1/12:1/5;
       if(perf.uiAcc>=uiRate&&!(perf.frameBuckets?.has('ui'))){perf.frameBuckets?.add('ui');const step=perf.uiAcc;perf.uiAcc=0;updateCareerMissions();if(typeof updateCoopMissions==='function')updateCoopMissions(step);updateNeeds(step);updateNavigation(step);}
 
       perf.trafficAcc+=dt;const trafficRate=tier==='high'?1/24:tier==='balanced'?1/15:1/6;
-      if(perf.trafficAcc>=trafficRate&&!(perf.frameBuckets?.has('traffic'))){perf.frameBuckets?.add('traffic');const trafficStep=Math.min(tier==='low'?.18:.1,perf.trafficAcc);perf.trafficAcc=Math.max(0,perf.trafficAcc-trafficStep);if(typeof sharedWorldIsAuthority!=='function'||sharedWorldIsAuthority()){const trafficBefore=captureTrafficPositions();updateTransitWorld(trafficStep);perf.trafficTicks++;updatePoliceSystem(trafficStep);updateFireService(trafficStep);resolveTrafficOverlaps(trafficBefore);updateTrafficIncidents(trafficStep);}}
+      if(!soloLight&&perf.trafficAcc>=trafficRate&&!(perf.frameBuckets?.has('traffic'))){perf.frameBuckets?.add('traffic');const trafficStep=Math.min(tier==='low'?.18:.1,perf.trafficAcc);perf.trafficAcc=Math.max(0,perf.trafficAcc-trafficStep);if(typeof sharedWorldIsAuthority!=='function'||sharedWorldIsAuthority()){const trafficBefore=captureTrafficPositions();updateTransitWorld(trafficStep);perf.trafficTicks++;updatePoliceSystem(trafficStep);updateFireService(trafficStep);resolveTrafficOverlaps(trafficBefore);updateTrafficIncidents(trafficStep);}}
 
       perf.aiAcc+=dt;const aiRate=tier==='high'?1/20:tier==='balanced'?1/14:1/6;
-      if(perf.aiAcc>=aiRate&&!(perf.frameBuckets?.has('ai'))){perf.frameBuckets?.add('ai');const step=Math.min(tier==='low'?.18:.11,perf.aiAcc);perf.aiAcc=Math.max(0,perf.aiAcc-step);if(typeof sharedWorldIsAuthority!=='function'||sharedWorldIsAuthority()){updateNPCs(step);perf.aiTicks++;updateNpcSociety(step);}if(!(typeof otGames!=='undefined'&&otGames.active))updateEnemies(step);updateMultiplayer(step);updateLifeActivities(step);if(!(typeof otGames!=='undefined'&&otGames.active))updateAdventure(step);}
+      if(perf.aiAcc>=aiRate&&!(perf.frameBuckets?.has('ai'))){perf.frameBuckets?.add('ai');const step=Math.min(tier==='low'?.18:.11,perf.aiAcc);perf.aiAcc=Math.max(0,perf.aiAcc-step);if(!soloLight&&(typeof sharedWorldIsAuthority!=='function'||sharedWorldIsAuthority())){updateNPCs(step);perf.aiTicks++;updateNpcSociety(step);}if(!soloLight&&!(typeof otGames!=='undefined'&&otGames.active))updateEnemies(step);if(!soloLight)updateMultiplayer(step);updateLifeActivities(step);if(!(typeof otGames!=='undefined'&&otGames.active))updateAdventure(step);}
 
-      perf.lodAcc+=dt;const lodRate=tier==='high'?1/10:tier==='balanced'?1/6:1/2.5;
+      perf.lodAcc+=dt;const lodRate=soloLight?1:tier==='high'?1/10:tier==='balanced'?1/6:1/2.5;
       if(perf.lodAcc>=lodRate&&!(perf.frameBuckets?.has('lod'))){perf.frameBuckets?.add('lod');const step=perf.lodAcc;perf.lodAcc=0;updateVisualLOD(step);}
-      perf.cloudAcc+=dt;const cloudRate=tier==='high'?1/12:tier==='balanced'?1/8:1/2;if(perf.cloudAcc>=cloudRate&&!(perf.frameBuckets?.has('cloud'))){perf.frameBuckets?.add('cloud');const step=perf.cloudAcc;perf.cloudAcc=0;updateClouds(step);}
+      perf.cloudAcc+=dt;const cloudRate=soloLight?2:tier==='high'?1/12:tier==='balanced'?1/8:1/2;if(perf.cloudAcc>=cloudRate&&!(perf.frameBuckets?.has('cloud'))){perf.frameBuckets?.add('cloud');const step=perf.cloudAcc;perf.cloudAcc=0;updateClouds(step);}
       perf.modeAuditAcc+=dt;if(perf.modeAuditAcc>=.75){perf.modeAuditAcc=0;ensureViewportCoherence();auditPlayerMode('loop');}
       perf.panelAcc+=dt;if(perf.panelAcc>=1){perf.panelAcc=0;refreshTechnicalPanel();}
     }
@@ -11351,7 +11394,7 @@
     const renderW=Math.max(1,perf.lastRenderW||els.stage?.clientWidth||innerWidth),renderH=Math.max(1,perf.lastRenderH||els.stage?.clientHeight||innerHeight);renderer.setScissorTest(false);renderer.setViewport(0,0,renderW,renderH);renderer.autoClear=true;
     // The optional family portrait frames the four actors without the local
     // avatar covering their faces; restore visibility immediately after drawing.
-    if(!paused&&!(typeof inRioMap==='function'&&inRioMap())&&typeof updateFamilyAdventure==='function')updateFamilyAdventure(Math.min(.1,elapsed));
+    if(!soloLight&&!paused&&!(typeof inRioMap==='function'&&inRioMap())&&typeof updateFamilyAdventure==='function')updateFamilyAdventure(Math.min(.1,elapsed));
     updateFamilyPlayableVisuals();
     if(!paused){updateCamera(Math.min(.15,Number(perf.cameraAcc||elapsed)));perf.cameraAcc=0;}
     if(otGames.active&&otGames.hudDirty){otGames.hudDirty=false;otGamesUpdateHUD();}
@@ -11438,7 +11481,7 @@
     if(!window.OTTHI_RELEASE_COHERENT){openModal('Atualização incompleta','<p>Os arquivos do jogo pertencem a versões diferentes. Termine o envio da V700 e atualize a página; seu progresso está preservado.</p>');return;}
     state.usage={totalSeconds:0,sessionSeconds:0,sessionStartedAt:0,lastPlayedAt:0,sessionLockedAt:0,...(state.usage||{})};const sessionLimitSeconds=Math.max(0,Number(state.guardian?.sessionLimitMinutes||0))*60;
     if(sessionLimitSeconds>0&&(Number(state.usage.sessionLockedAt||0)>0||Number(state.usage.sessionSeconds||0)>=sessionLimitSeconds)){state.usage.sessionLockedAt=Number(state.usage.sessionLockedAt||Date.now());saveState(true);openModal('Tempo de jogo concluído','<div class="parent-gate"><span>⏰</span><h3>Nova sessão exige um responsável</h3><p>O limite continua bloqueado mesmo ao voltar ao menu. Um responsável pode liberar outra sessão usando a senha da conta.</p><button class="btn primary xl" data-session-parent>Área dos responsáveis</button><button class="btn" data-session-back>Ficar no menu</button></div>',root=>{$('[data-session-parent]',root).onclick=()=>openParentGate(false);$('[data-session-back]',root).onclick=closeModal;});return;}
-    if((!hasValidPlayerName()||!accountLinked())&&!(accountPromptWasHandled())){openAccountCenter(true,()=>{state.flags.accountPromptedV635=true;saveState(true);startGame(resetPosition,destination);});return;}
+    if(!soloLight&&(!hasValidPlayerName()||!accountLinked())&&!(accountPromptWasHandled())){openAccountCenter(true,()=>{state.flags.accountPromptedV635=true;saveState(true);startGame(resetPosition,destination);});return;}
     if(!hasValidPlayerName()){openPlayerNameModal(true,()=>startGame(resetPosition,destination));return;}
     const separateRio=destination==='rio-cartografia';
     const requestedMap=separateRio?'rio-preto':'rio-preto-compacto';
@@ -11467,7 +11510,7 @@
     if(!separateRio)window.OTTHI_ROOM_WORLD?.apply?.(window.OTTHOS_RTDB?.getRoom?.()||window.OTTHI_CONFIG?.defaultRoom||'bairro-central',{toast:false,teleport:state.multiplayer.room!==(window.OTTHOS_RTDB?.getRoom?.()||window.OTTHI_CONFIG?.defaultRoom||'bairro-central')});
     clock.start();if(!separateRio)evaluateMissions();updateHUD();updateContext(true);updateNavigation(0,true);resize(true);if(els.modalClose)els.modalClose.hidden=false;closeModal();cancelAnimationFrame(raf);otthiBootMetrics.events.push({event:'controls-ready',ms:Math.round(performance.now()-entryStarted)});gameLoop();if(new URLSearchParams(location.search).has('ot-games')&&!otGames.linkShown){otGames.linkShown=true;setTimeout(otGamesChoose,500);}
     if(separateRio)toast('São José do Rio Preto · abra Mapa para escolher um local','good',3200);
-    else toast('Bem-vindo a São José do Rio Preto!','good',2200);
+    else toast(soloLight?'Modo solo leve: só você no mundo.':'Bem-vindo a São José do Rio Preto!','good',2200);if(typeof updateMultiplayerBadge==='function')updateMultiplayerBadge();
   }
 
   let consoleLeaving=false;
@@ -11492,20 +11535,26 @@
     if(world.policeAlert)removeRoadsidePoliceOfficer?.(world.policeAlert);world.policeAlert=null;updateSafetyPanel('');if(player.boating){if(!inRioMap()){player.x=-24.7;player.z=52;}exitBoat(true);}if(player.vehicle)exitVehicle(true);if(player.transit.mode==='bus'){const bus=world.buses.find(b=>b.id===player.transit.busId);if(bus)exitBusAtStop(bus,{stopId:bus.lastStopId,stopName:bus.lastStopName});}if(player.transit.mode==='metro'){player.transit.mode='';if(metroOverlay)metroOverlay.hidden=true;if(playerModel)playerModel.visible=true;if(avatarLayer)avatarLayer.visible=true;if(contactShadow)contactShadow.visible=true;}running=false;paused=false;pauseMenuOpen=false;cancelAnimationFrame(raf);stopEngineSound();savePlayerPosition(true);showScreen('lobby');updateLobbyStats();
   }
   let otthiEnteringWorld=false;
-  async function enterCurrentOtthiWorld(destination=null){
+  async function enterCurrentOtthiWorld(destination=null,solo=false){
     if(otthiEnteringWorld)return;otthiEnteringWorld=true;
-    const buttons=[els.playBtn,els.continueBtn,els.rioPretoPlayBtn].filter(Boolean);
-    const trigger=destination==='rio-preto'&&els.rioPretoPlayBtn?els.rioPretoPlayBtn:els.playBtn;
+    // .16: solo leve liga a flag antes de construir o mundo (tráfego/
+    // moradores nem nascem) e desliga o multiplayer; normal desliga a flag.
+    setSoloLight(!!solo);
+    if(!solo&&typeof guardianMultiplayerAllowed==='function'&&guardianMultiplayerAllowed()&&window.OTTHOS_RTDB?.configured&&hasValidPlayerName())window.OTTHOS_RTDB.connect?.({name:publicPlayerName()});
+    const buttons=[els.playBtn,els.soloBtn,els.continueBtn,els.rioPretoPlayBtn].filter(Boolean);
+    const trigger=solo&&els.soloBtn?els.soloBtn:destination==='rio-preto'&&els.rioPretoPlayBtn?els.rioPretoPlayBtn:els.playBtn;
     for(const button of buttons)button.disabled=true;
     trigger.textContent='CONFERINDO VERSÃO…';
     try{await requestPreferredGameOrientation();await startGame(false,destination);}
     finally{
       otthiEnteringWorld=false;
       for(const button of buttons)button.disabled=false;
+      if(els.soloBtn)els.soloBtn.textContent='▶ JOGAR SOZINHO (LEVE)';
       updateOtthiMapContinue();
     }
   }
   els.playBtn.onclick=()=>enterCurrentOtthiWorld();
+  if(els.soloBtn)els.soloBtn.onclick=()=>enterCurrentOtthiWorld(null,true);
   if(els.continueBtn)els.continueBtn.onclick=()=>enterCurrentOtthiWorld(otthiContinueMap());
   if(els.rioPretoPlayBtn)els.rioPretoPlayBtn.onclick=()=>enterCurrentOtthiWorld('rio-preto');
 
@@ -11580,6 +11629,7 @@
     construction:()=>({mode:buildMode,placement:buildPlacement?{...buildPlacement}:null,stateBuilds:JSON.parse(JSON.stringify(state.builds)),tombstones:JSON.parse(JSON.stringify(state.buildTombstones||[])),worldBuilds:world.builds.map(item=>({id:item.data.id,type:item.data.type,x:item.data.x,z:item.data.z,groundY:item.data.groundY,ownerId:item.data.ownerId}))}),
     reconcileBuilds:()=>reconcileWorldBuilds(),
     saveNow:()=>{savePlayerPosition(true);return JSON.parse(JSON.stringify(state.position));},
+    soloLight:()=>({soloLight,windowFlag:window.OTTHI_SOLO_LIGHT,trafficCreated:typeof completeTraffic!=='undefined'?completeTraffic.created.size:null,airCreated:typeof completeTraffic!=='undefined'?completeTraffic.air.length:null,mpConnected:!!window.OTTHOS_RTDB?.connected?.()}),
     performance:()=>({fps:+perf.fps.toFixed(1),targetRenderFps:targetRenderFrameRate(),targetSimulationFps:typeof targetSimulationFrameRate==='function'?targetSimulationFrameRate():60,renderedFrames:perf.renderedFrames,renderCost:{...(perf.renderCost||{})},tier:qualityTier(),requested:requestedQuality(),dpr:renderer?.getPixelRatio?.()||0,governor:performanceGovernorState(),drawCalls:renderer?.info?.render?.calls||0,triangles:renderer?.info?.render?.triangles||0,culling:{criticalVisible:Number(perf.criticalVisible||0),criticalHidden:Number(perf.criticalHidden||0),dynamicVisible:Number(perf.dynamicVisible||0),dynamicHidden:Number(perf.dynamicHidden||0)},textures:Object.fromEntries(Object.entries(textures).map(([id,t])=>[id,{name:t?.name||'',status:t?.userData?.status||'generated',width:t?.image?.naturalWidth||t?.image?.width||0,height:t?.image?.naturalHeight||t?.image?.height||0}]))}),
     setQuality:(quality='auto')=>{const value=['auto','low','high'].includes(quality)?quality:'auto';state.settings.quality=value;if(value==='auto'){perf.sessionTier=resolvedStableAutoTier();perf.renderScale=1;perf.governorPressure=0;perf.governorReason='quality-auto-reset';}applyAdaptiveRenderSettings(true);lockStableSceneVisibility();saveState(true);return{requested:requestedQuality(),tier:qualityTier(),dpr:renderer?.getPixelRatio?.()||0,governor:performanceGovernorState()};},
     protectPerformance:(reason='guardian',strength=1)=>performanceGovernorProtect(String(reason||'guardian'),Number(strength||1)),
@@ -12440,7 +12490,7 @@ function build(T,key,H){
     premiumBox(14.7,.12,4.25,materials.road,p.x+12.25,.04,p.z,g);const sign=new THREE.Mesh(new THREE.PlaneGeometry(4.7,.65),new THREE.MeshStandardMaterial({map:signTexture('MINHA GARAGEM · 6 VAGAS','#173b59','#ffffff'),side:THREE.DoubleSide,roughness:.62}));sign.position.set(p.x+7.2,2.8,p.z);sign.rotation.y=Math.PI/2;g.add(sign);
     registerInteractable({id:'player-home-garage',type:'garage',icon:'🏠',label:'Abrir Minha Garagem',x:p.x+7.8,z:p.z,radius:2.1,priority:350,action:openPlayerGarage});registerInteractable({id:'player-home-garage-west',type:'garage',icon:'🏠',label:'Abrir Minha Garagem',x:p.x-7.8,z:p.z,radius:2.1,priority:350,action:openPlayerGarage});world.playerGarage={group:g,x:p.x,z:p.z,capacity:6};syncOwnedGarageDisplayFleet();return world.playerGarage;
   }
-  function updateParkedVehicleVisibility(){if(!world?.vehicles)return;const range=qualityTier()==='low'?40:qualityTier()==='high'?92:68;for(const vehicle of world.vehicles){if(!vehicle?.group||vehicle.occupied||player.vehicle&&player.car.id===vehicle.id)continue;if(vehicle.garageStored||state.vehicles?.garage?.stored?.[vehicle.id]){vehicle.group.visible=false;continue;}vehicle.group.visible=Math.hypot(otGamesFocus().x-vehicle.group.position.x,otGamesFocus().z-vehicle.group.position.z)<=range;}syncOwnedGarageDisplayFleet();}
+  function updateParkedVehicleVisibility(){if(!world?.vehicles)return;const range=qualityTier()==='low'?40:qualityTier()==='high'?92:68;for(const vehicle of world.vehicles){if(!vehicle?.group||vehicle.occupied||player.vehicle&&player.car.id===vehicle.id)continue;if(vehicle.garageStored||state.vehicles?.garage?.stored?.[vehicle.id]){vehicle.group.visible=false;continue;}vehicle.group.visible=(!soloLight||state.vehicles?.owned?.includes(vehicle.id)||state.vehicles?.primaryId===vehicle.id)&&Math.hypot(otGamesFocus().x-vehicle.group.position.x,otGamesFocus().z-vehicle.group.position.z)<=range;}syncOwnedGarageDisplayFleet();}
   function worldVehicleMapLocations(){
     const garage=worldLayoutPoint('homeGarage',{x:-31,z:46}),records=[{id:'my-garage',name:'Minha Garagem',icon:'🏠',group:'Minha casa',x:garage.x+7.8,z:garage.z,navX:garage.x+7.8,navZ:garage.z,description:'Garagem particular para guardar, retirar, comprar e personalizar seus veículos.',actions:['Marcar no GPS','Gerenciar veículos','Escolher veículo principal']}],seen=new Set(),add=(vehicle,type='car')=>{if(!vehicle?.id||seen.has(`${type}:${vehicle.id}`))return;const localCar=player.vehicle&&player.car.id===vehicle.id,localBoat=player.boating&&type==='boat',group=vehicle.group;if(group?.visible===false&&!localCar&&!localBoat)return;const x=Number(localCar||localBoat?player.x:group?.position?.x??vehicle.x??0),z=Number(localCar||localBoat?player.z:group?.position?.z??vehicle.z??0),kind=String(vehicle.serviceType||vehicle.kind||type),icon=type==='bus'?'🚌':type==='boat'?'🛶':kind==='police'?'🚓':kind==='firefighter'||kind==='fire'?'🚒':kind==='paramedic'||kind==='ambulance'?'🚑':'🚗',name=type==='bus'?`${vehicle.route?.number||''} ${vehicle.route?.name||'Ônibus'}`.trim():(vehicle.label||vehicle.route?.name||(type==='boat'?'Barco do Lago':'Veículo')),groupName=type==='bus'?'Transporte':type==='boat'?'Água e Natureza':['police','firefighter','fire','paramedic','ambulance'].includes(kind)?'Veículos de serviço':'Veículos';seen.add(`${type}:${vehicle.id}`);records.push({id:`world-vehicle-${type}-${vehicle.id}`,name,icon,group:groupName,x,z,navX:x,navZ:z,description:`Localização atual de ${name}.`,actions:['Marcar no GPS','Caminhar até o veículo','Usar AÇÃO para entrar']});};
     for(const vehicle of world?.vehicles||[])add(vehicle,'car');for(const bus of world?.buses||[])add(bus,'bus');for(const vehicle of world?.policeCars||[])add(vehicle,'service');for(const vehicle of world?.fireTrucks||[])add(vehicle,'service');for(const vehicle of world?.ambulances||[])add(vehicle,'service');if(world?.boat)add(world.boat,'boat');return records;
@@ -13203,7 +13253,7 @@ function build(T,key,H){
       familyAttachTool(visual,toolVisual);
     }
     if(typeof inRioMap==='function'&&inRioMap()&&playerModel)rioBoatRiderPose(visual);
-    for(const ghost of world.ghosts.values()){
+    for(const ghost of soloLight?[]:world.ghosts.values()){
       const v=ghost.userData.familyAvatar;if(!v)continue;const target=ghost.userData.target||{},pose=ghost.userData.v2Pose||{},emote=performance.now()<Number(ghost.userData.emoteUntil||0)?ghost.userData.emoteType:String(target.actionMode||'');
       const moving=Math.hypot(Number(pose.vx||0),Number(pose.vz||0))>.2||Math.hypot(ghost.position.x-Number(v.lastX??ghost.position.x),ghost.position.z-Number(v.lastZ??ghost.position.z))>.001;
       v.lastX=ghost.position.x;v.lastZ=ghost.position.z;
@@ -13307,6 +13357,7 @@ function build(T,key,H){
     const previousBall=familyWorld.ball,nextBall=data.ball&&['luna','liz'].includes(data.ball.dog)?JSON.parse(JSON.stringify(data.ball)):null;if(nextBall?.at&&previousBall?.id===nextBall.id&&previousBall?.at){for(const axis of ['x','y','z'])nextBall.at[axis]=lerp(previousBall.at[axis],Number(nextBall.at[axis])||0,Math.min(1,dt*14));}familyWorld.ball=nextBall;familyWorld.walkOwner=String(data.walkOwner||'');familyWorld.walkMembers=Array.isArray(data.walkMembers)?FAMILY_MEMBERS.filter(id=>data.walkMembers.includes(id)):FAMILY_MEMBERS.slice();familyWorld.walkController=['thiago','thamis'].includes(data.walkController)?data.walkController:'';const remoteClock=Number(data.clock);if(Number.isFinite(remoteClock))familyWorld.clock=Math.abs(remoteClock-familyWorld.clock)>2?remoteClock:lerp(familyWorld.clock,remoteClock,.035);familyWorld.workUntil=Number(data.workUntil)||0;familyWorld.workKind=String(data.workKind||'');familyWorld.ack=data.ack;familyCollectAck(data.ack);
   }
   function updateFamilyAdventure(dt){
+    if(soloLight){for(const a of Object.values(familyWorld.actors||{})){if(a.group)a.group.visible=false;if(a.shadow)a.shadow.visible=false;if(a.label)a.label.visible=false;}if(familyWorld.toyMesh)familyWorld.toyMesh.visible=false;return;}
     if(!familyWorld.ready)return;const wall=performance.now();dt=wall>Number(familyWorld.lastWall)?Math.min(.6,(wall-familyWorld.lastWall)/1000):dt;familyWorld.lastWall=wall;if(document.hidden)return;familyWorld.clock+=dt;const authority=sharedWorldIsAuthority();
     if(!authority){const host=remotePresence.get(sharedWorldAuthorityId()),snapshot=(typeof multiplayerV2WorldSnapshot==='function'?multiplayerV2WorldSnapshot():null)||host?.sharedScene;familyApplySnapshot(snapshot?.f,dt);}
     else{
@@ -15332,8 +15383,8 @@ function precompile(T,renderer,scene,camera,timings){
   applyRemoteVehicleVisual=function(g,raw,fallback){if(g)g.userData.brazilRemote=true;const d=brazilOldRemote(g,raw,fallback);if(d&&brazilEligible(d)){d.brazilModel=brazilResolve(d);brazilAttach(g,{...d,brazilModel:d.brazilModel},d.parts);}return d;};
   function updateBrazilFleet(){
     if(!worldExpansion.ready)return;
-    for(const v of brazilAllVehicles())if(!v.group.userData.brazilRoot&&brazilEligible(v)){v.brazilModel=v.brazilModel||brazilModelKey(v.id,v.bodyType,v.serviceType||v.kind);v.originalLabel=v.originalLabel||v.label;v.label=window.OTBrazilVehicles.catalog[v.brazilModel].label;brazilAttach(v.group,v,worldVehicleParts(v.id));}
-    for(const actor of world.ottoviasTraffic||[])if(!actor.group.userData.brazilRoot){
+    for(const v of brazilAllVehicles())if((!soloLight||v.occupied||state.vehicles?.owned?.includes(v.id)||(player.vehicle&&player.car.id===v.id))&&!v.group.userData.brazilRoot&&brazilEligible(v)){v.brazilModel=v.brazilModel||brazilModelKey(v.id,v.bodyType,v.serviceType||v.kind);v.originalLabel=v.originalLabel||v.label;v.label=window.OTBrazilVehicles.catalog[v.brazilModel].label;brazilAttach(v.group,v,worldVehicleParts(v.id));}
+    for(const actor of soloLight?[]:world.ottoviasTraffic||[])if(!actor.group.userData.brazilRoot){
       actor.bodyType=actor.bodyType||'car';actor.brazilModel=brazilModelKey(actor.id,actor.bodyType);if(actor.id==='ottovias-azul'||actor.id==='aurora-0')actor.color=0x2788d2;brazilAttach(actor.group,{id:actor.id,bodyType:actor.bodyType,kind:actor.bodyType==='truck'?'truck':'car',brazilModel:actor.brazilModel,appearance:{primary:actor.color||0x7a99b0}},{});actor.wheels=actor.group.userData.wheels;
     }brazilFleet.ready=true;
   }
@@ -15403,11 +15454,11 @@ function precompile(T,renderer,scene,camera,timings){
     const pedal=rig.pedal;if(pedal)pedal.rotation.x-=signed*2.7;
     const trailer=rig.trailer;if(trailer){const wb=root.userData.trailer?.wheelbase||6.35,base=prior.trailerYaw??yaw,turn=Math.atan2(Math.sin(yaw-base),Math.cos(yaw-base)),next=base+Math.sin(turn)*signed/wb,angle=clamp(Math.atan2(Math.sin(next-yaw),Math.cos(next-yaw)),-1.10,1.10);trailer.rotation.y=angle;brazilCollection.pose.get(group).trailerYaw=yaw+angle;group.userData.brazilArticulation=angle;}
   }
-  function attachBrazilTransit(){for(const bus of world.buses||[]){if(bus.group.userData.brazilRoot)continue;bus.brazilModel='attivi';bus.bodyType='truck';bus.kind='bus';brazilAttach(bus.group,{id:bus.id,brazilModel:'attivi',bodyType:'truck',kind:'bus',appearance:{primary:bus.route.color}},{});bus.wheels=bus.group.userData.wheels;bus.seatOffset?.set(.52,.94,.55);}}
-  function addBrazilCollectionTraffic(){if(typeof ensureCompleteBrazilTraffic==='function')ensureCompleteBrazilTraffic();}
+  function attachBrazilTransit(){if(soloLight)return;for(const bus of world.buses||[]){if(bus.group.userData.brazilRoot)continue;bus.brazilModel='attivi';bus.bodyType='truck';bus.kind='bus';brazilAttach(bus.group,{id:bus.id,brazilModel:'attivi',bodyType:'truck',kind:'bus',appearance:{primary:bus.route.color}},{});bus.wheels=bus.group.userData.wheels;bus.seatOffset?.set(.52,.94,.55);}}
+  function addBrazilCollectionTraffic(){if(soloLight)return;if(typeof ensureCompleteBrazilTraffic==='function')ensureCompleteBrazilTraffic();}
 
   const brazilPreviousWorldUpdate=updateWorldExpansion;
-  updateWorldExpansion=function(){brazilPreviousWorldUpdate();createBrazilCollection();attachBrazilTransit();addBrazilCollectionTraffic();for(const v of [...brazilAllVehicles(),...(world.ottoviasTraffic||[]),...(world.buses||[]),...(world.npcs||[]).filter(n=>n.mobility).map(n=>({group:n.mobility.ride}))])animateBrazilTransport(v.group);if(player.vehicle)animateBrazilTransport(vehicleVisual);for(const ghost of world.ghosts?.values?.()||[])if(ghost.userData.carVisual)animateBrazilTransport(ghost.userData.carVisual);};
+  updateWorldExpansion=function(){brazilPreviousWorldUpdate();createBrazilCollection();attachBrazilTransit();addBrazilCollectionTraffic();if(soloLight){if(player.vehicle)animateBrazilTransport(vehicleVisual);return;}for(const v of [...brazilAllVehicles(),...(world.ottoviasTraffic||[]),...(world.buses||[]),...(world.npcs||[]).filter(n=>n.mobility).map(n=>({group:n.mobility.ride}))])animateBrazilTransport(v.group);if(player.vehicle)animateBrazilTransport(vehicleVisual);for(const ghost of world.ghosts?.values?.()||[])if(ghost.userData.carVisual)animateBrazilTransport(ghost.userData.carVisual);};
   const brazilPreviousDrive=updateVehiclePhysics;
   updateVehiclePhysics=function(dt,ix,iz){const key=currentVehicleRef()?.brazilModel||'',limited={bicycle:{max:7.5,accel:.35,turn:.8},mobylette:{max:11,accel:.55,turn:.9},dinossauro:{max:16,accel:.45,turn:.6},attivi:{max:16,accel:.5,turn:.6},doubledeck:{max:16,accel:.4,turn:.5},semi:{max:15,accel:.35,turn:.42},fuel:{max:15,accel:.32,turn:.42}}[key],before=player.car.speed,heading=player.car.heading;brazilPreviousDrive(dt,ix,iz);if(!limited||player.car.passengerOf)return;const car=player.car,nativeSpeed=car.speed,nativeHeading=car.heading;if(Math.abs(nativeSpeed)>Math.abs(before))car.speed=before+(nativeSpeed-before)*limited.accel;car.speed=clamp(car.speed,-limited.max*.35,limited.max);const delta=Math.atan2(Math.sin(nativeHeading-heading),Math.cos(nativeHeading-heading));car.heading=heading+delta*limited.turn;player.facing=car.heading;const correction=car.heading-nativeHeading,ratio=Math.abs(nativeSpeed)>.001?car.speed/nativeSpeed:1,vx=player.vx,vz=player.vz;player.vx=(vx*Math.cos(correction)+vz*Math.sin(correction))*ratio;player.vz=(-vx*Math.sin(correction)+vz*Math.cos(correction))*ratio;};
   const brazilPreviousEngine=startEngineSound;
@@ -15847,6 +15898,7 @@ function precompile(T,renderer,scene,camera,timings){
  function trafficRouteMetrics(route){const lengths=route.map((p,i)=>Math.hypot(route[(i+1)%route.length].x-p.x,route[(i+1)%route.length].z-p.z));return {lengths,total:lengths.reduce((a,b)=>a+b,0)};}
  function trafficRoutePoint(route,fraction,metrics){const {lengths,total}=metrics||trafficRouteMetrics(route);let distance=((fraction%1)+1)%1*total;for(let i=0;i<route.length;i++){if(distance<=lengths[i]){const a=route[i],b=route[(i+1)%route.length],t=distance/(lengths[i]||1);return{x:lerp(a.x,b.x,t),z:lerp(a.z,b.z,t),index:i,heading:Math.atan2(b.x-a.x,b.z-a.z)};}distance-=lengths[i];}return{...route[0],index:0,heading:0};}
  function ensureCompleteBrazilTraffic(){
+   if(soloLight)return; // solo leve: catálogo de tráfego nem é construído
    if(!brazilCollection.ready||!worldExpansion.ready||!OTTOVIAS_RUNTIME.initialized||performance.now()<completeTraffic.nextAt)return;
    completeTraffic.models=Object.keys(window.OTBrazilVehicles.catalog);
    // Each first build of a catalog model is a frame hitch. On low/mobile,
@@ -15914,10 +15966,12 @@ function precompile(T,renderer,scene,camera,timings){
    const span=heli?2.35:cargo?5.65:2.75;for(const[a,color]of[[1,0xe34538],[-1,0x41c391]]){const m=ell(new T.MeshBasicMaterial({color}),a*span,heli?.20:.52,0,.045,.045,.065);m.name=a===1?'port-red':'starboard-green';}mergeAirframeGlazing(g,glass);mergeTrafficStatic(g);for(const r of rotors)mergeTrafficStatic(r.group);g.userData.rotors=rotors;g.userData.civilian=true;g.userData.model=kind;g.userData.livery=livery;return g;
  }
  function ensureWorldAirTraffic(){
+   if(soloLight)return; // solo leve: sem tráfego aéreo simulado
    if(completeTraffic.ready||!worldExpansion.ready||!worldGroup)return;const specs=[['passeio-norte','light','tour',-40,-90,125,83,49,30,.1],['passeio-costa','light','tour',240,40,115,75,54,34,2.8],['carga-oeste','cargo','cargo',-130,-35,245,138,89,60,1.5],['carga-leste','cargo','cargo',160,10,220,160,105,65,4.4],['heli-passeio-centro','helicopter','tour',-20,25,90,62,34,32,3.6],['heli-passeio-costa','helicopter','tour',240,50,80,60,38,36,.5],['heli-ottovias','helicopter','ottovias',-130,-65,145,78,43,43,2.0],['patrulha-aerea-ottovias','light','ottovias',75,-40,150,112,66,52,1.0]];
    for(const[id,kind,livery,x,z,rx,rz,y,period,phase]of specs){const group=createCivilianAirframe(kind,livery);worldGroup.add(group);completeTraffic.air.push({id,kind,livery,group,x,z,rx,rz,y,period,phase});}world.airTraffic=completeTraffic.air;completeTraffic.ready=true;
  }
  function updateWorldAirTraffic(){
+   if(soloLight){for(const a of completeTraffic.air)a.group.visible=false;return;}
    ensureWorldAirTraffic();const seconds=Number(window.OTTHOS_RTDB?.serverNowMs?.()||Date.now())/1000,focus=otGamesFocus();for(const a of completeTraffic.air){const t=seconds/a.period+a.phase,dx=-a.rx*Math.sin(t),dz=a.rz*Math.cos(t),x=a.x+a.rx*Math.cos(t),z=a.z+a.rz*Math.sin(t),clearance=Math.max(a.y,Number(groundHeightAt(x,z)||0)+26);a.group.position.set(x,clearance+Math.sin(t*2)*2.0,z);a.group.rotation.set(a.kind==='helicopter'?-.055:Math.atan2(-4*Math.cos(t*2),Math.hypot(dx,dz)),Math.atan2(dx,dz),a.kind==='helicopter'?.035:-.10);a.group.visible=Math.hypot(focus.x-x,focus.z-z)<(a.kind==='cargo'?540:370);for(const rotor of a.group.userData.rotors)rotor.group.rotation[rotor.axis]=(seconds*rotor.speed)%(Math.PI*2);const beacon=a.group.getObjectByName('support-beacon');if(beacon)beacon.visible=Math.sin(seconds*7)>-.4;}
  }
  const completeTrafficPreviousUpdate=updateWorldExpansion;
@@ -15958,7 +16012,7 @@ function precompile(T,renderer,scene,camera,timings){
  float shore=513.0+sin(vCoastPosition.x*.017)*1.4;float depth=vCoastPosition.z-shore;if(depth < -1.1)discard;float foam=pow(max(0.0,sin(depth*.34-uCoastTime*1.7+sin(vCoastPosition.x*.02)*.3)),14.0)*exp(-max(0.0,depth)*.026);vec3 sea=mix(vec3(.18,.67,.66),vec3(.035,.24,.39),smoothstep(4.0,130.0,depth));sea=mix(sea,vec3(.88,.96,.91),foam*.72+exp(-abs(depth)*2.1)*.65);diffuseColor.rgb*=sea;`);cityCoast.seaShader=shader;};const ocean=new THREE.Mesh(geo,water);ocean.name='COSTA_VERDE_OCEAN';ocean.frustumCulled=false;ocean.userData.criticalSurface=true;worldGroup.add(ocean);cityCoast.sea=ocean;world.hazards.push({id:'ocean-costa-verde',type:'water',ocean:true,x:0,z:705,w:920,d:390});registerInteractable({id:'coast-view',type:'viewpoint',icon:'🏖️',label:'Guarujá · praia',x:c.navX,z:c.navZ,radius:3,priority:120,action:()=>toast('Você chegou à praia do Guarujá, com quiosques e marina de lanchas.','good',2800)});world.navCache?.clear?.();
  }
  function updateCityCoastLife(){if(!cityCoast.ready){if(!running||!worldExpansion.ready)return;createCityTrafficSignals();Object.values(WORLD_LAYOUT_V704.cities).forEach(createCityShops);createCoast();cityCoast.ready=true;}const now=performance.now(),clock=Number(window.OTTHOS_RTDB?.serverNowMs?.()||Date.now())/1000,focus=otGamesFocus();if(cityCoast.seaShader)cityCoast.seaShader.uniforms.uCoastTime.value=clock%10000;if(now-cityCoast.signalAt>150){cityCoast.signalAt=now;const colors={red:0xf35e51,amber:0xf6c55a,green:0x65d6a1};for(const[i,head]of cityCoast.signals.entries()){const phase=citySignalPhase(head.signal)[head.axis];for(const[k,name]of['red','amber','green'].entries())cityCoast.lights.setColorAt(i*3+k,new THREE.Color(name===phase?colors[name]:0x15232a));}cityCoast.lights.instanceColor.needsUpdate=true;}const aerial=typeof worldFlightHorizon==='function'?worldFlightHorizon():0;for(const r of cityCoast.roots)r.root.visible=Math.hypot(focus.x-r.x,focus.z-r.z)<(aerial||r.range);
-  const authority=typeof sharedWorldIsAuthority!=='function'||sharedWorldIsAuthority();for(const npc of cityCoast.citizens){if(npc.cityLifeManaged||!npc.commerceRoute||npc.following||npc.passengerMode||npc.pendingRide||npc.coopRaceMode)continue;const route=npc.commerceRoute,cycle=routeLength([...route,route[0]])/1.05+4,seed=Array.from(npc.id).reduce((s,c)=>s+c.charCodeAt(0),0),t=(clock+seed%37)%cycle;if(authority){const p=trafficRoutePoint(route,Math.min(1,t/(cycle-4)));if(Math.hypot(player.x-npc.group.position.x,player.z-npc.group.position.z)>1.8){npc.group.position.set(p.x,groundHeightAt(p.x,p.z),p.z);npc.group.rotation.y=p.heading;}}const walk=t<cycle-4?Math.sin(clock*8.7)*.45:0;for(const[name,a]of[['leftArm',walk],['rightArm',-walk],['leftLeg',-walk*.8],['rightLeg',walk*.8]])if(npc.limbs[name])npc.limbs[name].rotation.x=a;}
+  const authority=typeof sharedWorldIsAuthority!=='function'||sharedWorldIsAuthority();for(const npc of soloLight?[]:cityCoast.citizens){if(npc.cityLifeManaged||!npc.commerceRoute||npc.following||npc.passengerMode||npc.pendingRide||npc.coopRaceMode)continue;const route=npc.commerceRoute,cycle=routeLength([...route,route[0]])/1.05+4,seed=Array.from(npc.id).reduce((s,c)=>s+c.charCodeAt(0),0),t=(clock+seed%37)%cycle;if(authority){const p=trafficRoutePoint(route,Math.min(1,t/(cycle-4)));if(Math.hypot(player.x-npc.group.position.x,player.z-npc.group.position.z)>1.8){npc.group.position.set(p.x,groundHeightAt(p.x,p.z),p.z);npc.group.rotation.y=p.heading;}}const walk=t<cycle-4?Math.sin(clock*8.7)*.45:0;for(const[name,a]of[['leftArm',walk],['rightArm',-walk],['leftLeg',-walk*.8],['rightLeg',walk*.8]])if(npc.limbs[name])npc.limbs[name].rotation.x=a;}
  }
  const cityPreviousExpansion=updateWorldExpansion;updateWorldExpansion=function(){cityPreviousExpansion();updateCityCoastLife();};const cityPreviousLocations=expansionMapLocations;expansionMapLocations=function(){return[...cityPreviousLocations(),...Array.from(cityCoast.shops.values(),s=>({id:s.id,name:s.label,icon:s.kind==='fastfood'?'🍔':s.kind==='cafe'?'☕':'🛒',group:'Comércio e alimentação',...s,description:s.description})),{id:'coast-view',name:WORLD_LAYOUT_V704.coast.label,icon:'🏖️',group:'Praias',...WORLD_LAYOUT_V704.coast,id:'coast-view',description:'Orla da Costa Verde, quiosques, mar com ondas e acesso à marina.'}];};
  window.OTTHI_CITY_COAST={diagnostics:()=>({ready:cityCoast.ready,shops:[...cityCoast.shops.values()],signals:CITY_SIGNALS.map(s=>({...s,phase:citySignalPhase(s)})),citizens:cityCoast.citizens.map(n=>({id:n.id,x:n.group.position.x,z:n.group.position.z,walking:!!n.commerceRoute})),purchases:cityCoast.purchases,sea:{ready:!!cityCoast.sea,shaderReady:!!cityCoast.seaShader,time:cityCoast.seaShader?.uniforms.uCoastTime.value||0},bounds:v704WorldBounds()})};
@@ -16579,6 +16633,7 @@ function precompile(T,renderer,scene,camera,timings){
   if(!npc.mealProp&&action==='eat'){npc.mealProp=new THREE.Mesh(new THREE.SphereGeometry(.11,8,6),renderMat(0xd3a268));npc.mealProp.scale.y=.50;npc.mealProp.position.set(0,-.66,.07);l.rightArm.add(npc.mealProp);}if(npc.mealProp)npc.mealProp.visible=action==='eat';
  }
  function updateWorldResidents(){
+  if(soloLight)return; // solo leve: moradores não são criados nem simulados
   ensureWorldResidents();
   if(!worldResidents.ready||paused)return;
   const now=performance.now(),dt=Math.min(.10,Math.max(0,(now-(worldResidents.lastAt||now))/1000));
@@ -16696,7 +16751,7 @@ function precompile(T,renderer,scene,camera,timings){
   ...Object.values(WORLD_CAMPAIGN_AIRCRAFT).filter(p=>!['plane','helicopter','balloon'].includes(p.id)).map(p=>{const pose=campaignAircraftPose(p.id);return{id:'campaign-'+p.id,name:p.label,label:p.label,x:pose.x,z:pose.z,navX:pose.x,navZ:pose.z+4,icon:p.mode==='plane'?'✈️':'🚁',group:'Aeronaves',description:'Aeronave utilizável. Aproxime-se, embarque com AÇÃO e pouse para sair. Cada aeronave conserva sua própria posição ao estacionar.',actions:['Localizar embarque','Pilotar e pousar','Sair e embarcar novamente']};})
  ];}
  const airportOldExplore=worldExploreLocations;worldExploreLocations=function(){return[...airportOldExplore(),...airportMapLocations()];};
- const airportOldExpansion=updateWorldExpansion;updateWorldExpansion=function(){airportOldExpansion();if(!worldAirport.ready&&cityCoast.ready&&worldResidents.ready){createCivilAirport();createBalloonLaunch();worldAirport.ready=true;world.navCache?.clear?.();}if(worldAirport.ready){const p=otGamesFocus();worldAirport.root.visible=Math.hypot(p.x-90,p.z+186)<320;worldAirport.balloonSite.visible=Math.hypot(p.x+66,p.z-89)<230;}};
+ const airportOldExpansion=updateWorldExpansion;updateWorldExpansion=function(){airportOldExpansion();if(!worldAirport.ready&&cityCoast.ready&&(worldResidents.ready||soloLight)){createCivilAirport();createBalloonLaunch();worldAirport.ready=true;world.navCache?.clear?.();}if(worldAirport.ready){const p=otGamesFocus();worldAirport.root.visible=Math.hypot(p.x-90,p.z+186)<320;worldAirport.balloonSite.visible=Math.hypot(p.x+66,p.z-89)<230;}};
  window.OT_WORLD_AIRPORT={open:openAirportDepartures,diagnostics:()=>({ready:worldAirport.ready,terminal:{x:90,z:-175},balloonLaunch:{x:-66,z:89},fleet:Object.values(WORLD_CAMPAIGN_AIRCRAFT).map(spec=>({...campaignAircraftPose(spec.id),mode:spec.mode||spec.id,model:spec.model||spec.id,visible:!!worldCampaign.aircraft?.getObjectByName(spec.id)?.visible})),activeId:otGames.active?otGames.aircraftId||otGames.mode:null})};
 
   // ===== MODULE: 61-world-air-operations.js =====
@@ -16851,6 +16906,7 @@ function precompile(T,renderer,scene,camera,timings){
   airOperations.fleet.data=JSON.parse(JSON.stringify(a));state.vehicles.airOperations=airOperations.fleet.data;airMaterialize();
  }
  function updateWorldAirOperations(){
+  if(soloLight&&!(typeof otGames!=='undefined'&&otGames.active&&otGames.aircraftId))return;
   if(!airEnsure())return;const now=airNow(),dt=Math.max(0,Math.min(.1,(now-(airOperations.lastAt||now))/1000));airOperations.lastAt=now;airApplyReplica();const f=airOperations.fleet,own=sharedWorldOwnId(),authority=!airOnline()||sharedWorldIsAuthority();
   if(authority){
    for(const c of Object.values(f.data.craft)){
@@ -17459,7 +17515,7 @@ function precompile(T,renderer,scene,camera,timings){
  }
  function updateCivilCommunity(){
   createCivilCommunity();if(!civilCommunity.ready)return;const now=airNow()/1000,focus=otGamesFocus();for(const r of civilCommunity.roots)r.root.visible=Math.hypot(focus.x-r.x,focus.z-r.z)<r.range;
-  updateCivilCoastVisitors(now,focus);
+  if(soloLight){for(const b of civilCommunity.seaTraffic||[])b.group.visible=false;for(const s of civilCommunity.surfers||[]){s.npc.group.visible=false;s.board.visible=false;}for(const s of civilCommunity.sledders||[])s.npc.group.visible=false;}else updateCivilCoastVisitors(now,focus);
   for(const c of civilCommunity.cabins){const p=civilCablePoint(civilCableTiming(c.index).t,c.index?1.3:-1.3);c.group.position.set(p.x,p.y,p.z);c.group.rotation.y=p.yaw;c.group.visible=Math.hypot(focus.x-p.x,focus.z-p.z)<500;}
   if(civilCommunity.waiting){const w=civilCommunity.waiting,s=CIVIL_CABLE[w.from];if(player.vehicle||otGames.active||Math.hypot(player.x-s.x,player.z-s.z)>12){civilCommunity.waiting=null;toast('Embarque cancelado: você se afastou da estação.','warn');}else if(!w.requested){const c=civilCommunity.cabins.find(c=>civilCableTiming(c.index).docked===w.from&&civilCableTiming(c.index).wait>1.2);if(c){w.requested=true;civilCommand('cable-claim',{from:w.from,cabin:c.index,count:Math.max(1,normalizeFamilyParty(familyProgress().party).members.length),questId:civilCurrent()?.r.id||''}).then(ok=>{if(!ok&&civilCommunity.waiting===w)w.requested=false;}).catch(()=>{w.requested=false;});}}}
   civilCableWaitingHUD();
@@ -20727,6 +20783,7 @@ function precompile(T,renderer,scene,camera,timings){
     }
   }
   function updateRioCityLife(){
+    if(soloLight){for(const p of rioLife.people.values())p.group.visible=false;for(const a of rioLife.animals.values())a.root.visible=false;for(const actors of rioLife.traffic.values())for(const v of actors)v.group.visible=false;return;}
     if(!worldGroup||!running||!worldExpansion.ready||!worldResidents.ready||paused)return;
     const focus=otGamesFocus(),now=performance.now();
     if(now>=rioLife.nextPeopleAt){

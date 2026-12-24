@@ -17,20 +17,26 @@
     if(world.policeAlert)removeRoadsidePoliceOfficer?.(world.policeAlert);world.policeAlert=null;updateSafetyPanel('');if(player.boating){if(!inRioMap()){player.x=-24.7;player.z=52;}exitBoat(true);}if(player.vehicle)exitVehicle(true);if(player.transit.mode==='bus'){const bus=world.buses.find(b=>b.id===player.transit.busId);if(bus)exitBusAtStop(bus,{stopId:bus.lastStopId,stopName:bus.lastStopName});}if(player.transit.mode==='metro'){player.transit.mode='';if(metroOverlay)metroOverlay.hidden=true;if(playerModel)playerModel.visible=true;if(avatarLayer)avatarLayer.visible=true;if(contactShadow)contactShadow.visible=true;}running=false;paused=false;pauseMenuOpen=false;cancelAnimationFrame(raf);stopEngineSound();savePlayerPosition(true);showScreen('lobby');updateLobbyStats();
   }
   let otthiEnteringWorld=false;
-  async function enterCurrentOtthiWorld(destination=null){
+  async function enterCurrentOtthiWorld(destination=null,solo=false){
     if(otthiEnteringWorld)return;otthiEnteringWorld=true;
-    const buttons=[els.playBtn,els.continueBtn,els.rioPretoPlayBtn].filter(Boolean);
-    const trigger=destination==='rio-preto'&&els.rioPretoPlayBtn?els.rioPretoPlayBtn:els.playBtn;
+    // .16: solo leve liga a flag antes de construir o mundo (tráfego/
+    // moradores nem nascem) e desliga o multiplayer; normal desliga a flag.
+    setSoloLight(!!solo);
+    if(!solo&&typeof guardianMultiplayerAllowed==='function'&&guardianMultiplayerAllowed()&&window.OTTHOS_RTDB?.configured&&hasValidPlayerName())window.OTTHOS_RTDB.connect?.({name:publicPlayerName()});
+    const buttons=[els.playBtn,els.soloBtn,els.continueBtn,els.rioPretoPlayBtn].filter(Boolean);
+    const trigger=solo&&els.soloBtn?els.soloBtn:destination==='rio-preto'&&els.rioPretoPlayBtn?els.rioPretoPlayBtn:els.playBtn;
     for(const button of buttons)button.disabled=true;
     trigger.textContent='CONFERINDO VERSÃO…';
     try{await requestPreferredGameOrientation();await startGame(false,destination);}
     finally{
       otthiEnteringWorld=false;
       for(const button of buttons)button.disabled=false;
+      if(els.soloBtn)els.soloBtn.textContent='▶ JOGAR SOZINHO (LEVE)';
       updateOtthiMapContinue();
     }
   }
   els.playBtn.onclick=()=>enterCurrentOtthiWorld();
+  if(els.soloBtn)els.soloBtn.onclick=()=>enterCurrentOtthiWorld(null,true);
   if(els.continueBtn)els.continueBtn.onclick=()=>enterCurrentOtthiWorld(otthiContinueMap());
   if(els.rioPretoPlayBtn)els.rioPretoPlayBtn.onclick=()=>enterCurrentOtthiWorld('rio-preto');
 
@@ -105,6 +111,7 @@
     construction:()=>({mode:buildMode,placement:buildPlacement?{...buildPlacement}:null,stateBuilds:JSON.parse(JSON.stringify(state.builds)),tombstones:JSON.parse(JSON.stringify(state.buildTombstones||[])),worldBuilds:world.builds.map(item=>({id:item.data.id,type:item.data.type,x:item.data.x,z:item.data.z,groundY:item.data.groundY,ownerId:item.data.ownerId}))}),
     reconcileBuilds:()=>reconcileWorldBuilds(),
     saveNow:()=>{savePlayerPosition(true);return JSON.parse(JSON.stringify(state.position));},
+    soloLight:()=>({soloLight,windowFlag:window.OTTHI_SOLO_LIGHT,trafficCreated:typeof completeTraffic!=='undefined'?completeTraffic.created.size:null,airCreated:typeof completeTraffic!=='undefined'?completeTraffic.air.length:null,mpConnected:!!window.OTTHOS_RTDB?.connected?.()}),
     performance:()=>({fps:+perf.fps.toFixed(1),targetRenderFps:targetRenderFrameRate(),targetSimulationFps:typeof targetSimulationFrameRate==='function'?targetSimulationFrameRate():60,renderedFrames:perf.renderedFrames,renderCost:{...(perf.renderCost||{})},tier:qualityTier(),requested:requestedQuality(),dpr:renderer?.getPixelRatio?.()||0,governor:performanceGovernorState(),drawCalls:renderer?.info?.render?.calls||0,triangles:renderer?.info?.render?.triangles||0,culling:{criticalVisible:Number(perf.criticalVisible||0),criticalHidden:Number(perf.criticalHidden||0),dynamicVisible:Number(perf.dynamicVisible||0),dynamicHidden:Number(perf.dynamicHidden||0)},textures:Object.fromEntries(Object.entries(textures).map(([id,t])=>[id,{name:t?.name||'',status:t?.userData?.status||'generated',width:t?.image?.naturalWidth||t?.image?.width||0,height:t?.image?.naturalHeight||t?.image?.height||0}]))}),
     setQuality:(quality='auto')=>{const value=['auto','low','high'].includes(quality)?quality:'auto';state.settings.quality=value;if(value==='auto'){perf.sessionTier=resolvedStableAutoTier();perf.renderScale=1;perf.governorPressure=0;perf.governorReason='quality-auto-reset';}applyAdaptiveRenderSettings(true);lockStableSceneVisibility();saveState(true);return{requested:requestedQuality(),tier:qualityTier(),dpr:renderer?.getPixelRatio?.()||0,governor:performanceGovernorState()};},
     protectPerformance:(reason='guardian',strength=1)=>performanceGovernorProtect(String(reason||'guardian'),Number(strength||1)),

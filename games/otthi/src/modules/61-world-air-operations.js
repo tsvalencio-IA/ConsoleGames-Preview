@@ -153,6 +153,7 @@
   airOperations.fleet.data=JSON.parse(JSON.stringify(a));state.vehicles.airOperations=airOperations.fleet.data;airMaterialize();
  }
  function updateWorldAirOperations(){
+  if(soloLight&&!(typeof otGames!=='undefined'&&otGames.active&&otGames.aircraftId))return;
   if(!airEnsure())return;const now=airNow(),dt=Math.max(0,Math.min(.1,(now-(airOperations.lastAt||now))/1000));airOperations.lastAt=now;airApplyReplica();const f=airOperations.fleet,own=sharedWorldOwnId(),authority=!airOnline()||sharedWorldIsAuthority();
   if(authority){
    for(const c of Object.values(f.data.craft)){

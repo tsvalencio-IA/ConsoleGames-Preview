@@ -167,7 +167,7 @@
       familyAttachTool(visual,toolVisual);
     }
     if(typeof inRioMap==='function'&&inRioMap()&&playerModel)rioBoatRiderPose(visual);
-    for(const ghost of world.ghosts.values()){
+    for(const ghost of soloLight?[]:world.ghosts.values()){
       const v=ghost.userData.familyAvatar;if(!v)continue;const target=ghost.userData.target||{},pose=ghost.userData.v2Pose||{},emote=performance.now()<Number(ghost.userData.emoteUntil||0)?ghost.userData.emoteType:String(target.actionMode||'');
       const moving=Math.hypot(Number(pose.vx||0),Number(pose.vz||0))>.2||Math.hypot(ghost.position.x-Number(v.lastX??ghost.position.x),ghost.position.z-Number(v.lastZ??ghost.position.z))>.001;
       v.lastX=ghost.position.x;v.lastZ=ghost.position.z;
@@ -271,6 +271,7 @@
     const previousBall=familyWorld.ball,nextBall=data.ball&&['luna','liz'].includes(data.ball.dog)?JSON.parse(JSON.stringify(data.ball)):null;if(nextBall?.at&&previousBall?.id===nextBall.id&&previousBall?.at){for(const axis of ['x','y','z'])nextBall.at[axis]=lerp(previousBall.at[axis],Number(nextBall.at[axis])||0,Math.min(1,dt*14));}familyWorld.ball=nextBall;familyWorld.walkOwner=String(data.walkOwner||'');familyWorld.walkMembers=Array.isArray(data.walkMembers)?FAMILY_MEMBERS.filter(id=>data.walkMembers.includes(id)):FAMILY_MEMBERS.slice();familyWorld.walkController=['thiago','thamis'].includes(data.walkController)?data.walkController:'';const remoteClock=Number(data.clock);if(Number.isFinite(remoteClock))familyWorld.clock=Math.abs(remoteClock-familyWorld.clock)>2?remoteClock:lerp(familyWorld.clock,remoteClock,.035);familyWorld.workUntil=Number(data.workUntil)||0;familyWorld.workKind=String(data.workKind||'');familyWorld.ack=data.ack;familyCollectAck(data.ack);
   }
   function updateFamilyAdventure(dt){
+    if(soloLight){for(const a of Object.values(familyWorld.actors||{})){if(a.group)a.group.visible=false;if(a.shadow)a.shadow.visible=false;if(a.label)a.label.visible=false;}if(familyWorld.toyMesh)familyWorld.toyMesh.visible=false;return;}
     if(!familyWorld.ready)return;const wall=performance.now();dt=wall>Number(familyWorld.lastWall)?Math.min(.6,(wall-familyWorld.lastWall)/1000):dt;familyWorld.lastWall=wall;if(document.hidden)return;familyWorld.clock+=dt;const authority=sharedWorldIsAuthority();
     if(!authority){const host=remotePresence.get(sharedWorldAuthorityId()),snapshot=(typeof multiplayerV2WorldSnapshot==='function'?multiplayerV2WorldSnapshot():null)||host?.sharedScene;familyApplySnapshot(snapshot?.f,dt);}
     else{

@@ -215,7 +215,7 @@
  }
  function updateCivilCommunity(){
   createCivilCommunity();if(!civilCommunity.ready)return;const now=airNow()/1000,focus=otGamesFocus();for(const r of civilCommunity.roots)r.root.visible=Math.hypot(focus.x-r.x,focus.z-r.z)<r.range;
-  updateCivilCoastVisitors(now,focus);
+  if(soloLight){for(const b of civilCommunity.seaTraffic||[])b.group.visible=false;for(const s of civilCommunity.surfers||[]){s.npc.group.visible=false;s.board.visible=false;}for(const s of civilCommunity.sledders||[])s.npc.group.visible=false;}else updateCivilCoastVisitors(now,focus);
   for(const c of civilCommunity.cabins){const p=civilCablePoint(civilCableTiming(c.index).t,c.index?1.3:-1.3);c.group.position.set(p.x,p.y,p.z);c.group.rotation.y=p.yaw;c.group.visible=Math.hypot(focus.x-p.x,focus.z-p.z)<500;}
   if(civilCommunity.waiting){const w=civilCommunity.waiting,s=CIVIL_CABLE[w.from];if(player.vehicle||otGames.active||Math.hypot(player.x-s.x,player.z-s.z)>12){civilCommunity.waiting=null;toast('Embarque cancelado: você se afastou da estação.','warn');}else if(!w.requested){const c=civilCommunity.cabins.find(c=>civilCableTiming(c.index).docked===w.from&&civilCableTiming(c.index).wait>1.2);if(c){w.requested=true;civilCommand('cable-claim',{from:w.from,cabin:c.index,count:Math.max(1,normalizeFamilyParty(familyProgress().party).members.length),questId:civilCurrent()?.r.id||''}).then(ok=>{if(!ok&&civilCommunity.waiting===w)w.requested=false;}).catch(()=>{w.requested=false;});}}}
   civilCableWaitingHUD();

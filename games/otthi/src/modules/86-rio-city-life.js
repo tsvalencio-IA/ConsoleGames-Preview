@@ -95,6 +95,7 @@
     }
   }
   function updateRioCityLife(){
+    if(soloLight){for(const p of rioLife.people.values())p.group.visible=false;for(const a of rioLife.animals.values())a.root.visible=false;for(const actors of rioLife.traffic.values())for(const v of actors)v.group.visible=false;return;}
     if(!worldGroup||!running||!worldExpansion.ready||!worldResidents.ready||paused)return;
     const focus=otGamesFocus(),now=performance.now();
     if(now>=rioLife.nextPeopleAt){
