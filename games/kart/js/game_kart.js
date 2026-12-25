@@ -10,9 +10,9 @@
     // 1. DADOS E CONFIGURAÇÕES
     // -----------------------------------------------------------------
     const AI_DIFFICULTY_SETTINGS = {
-        'EASY':   { speedMult: 0.90, accelMult: 0.9,  reaction: 0.05, lookAhead: 15, errorRate: 0.08, rubberBand: 0.0 },
-        'MEDIUM': { speedMult: 1.05, accelMult: 1.1,  reaction: 0.10, lookAhead: 25, errorRate: 0.05, rubberBand: 0.2 },
-        'HARD':   { speedMult: 1.25, accelMult: 1.4,  reaction: 0.25, lookAhead: 40, errorRate: 0.02, rubberBand: 0.4 } 
+        'EASY':   { speedMult: 0.90, accelMult: 0.9,  reaction: 0.05, lookAhead: 15, errorRate: 0.08, rubberBand: 0.04 },
+        'MEDIUM': { speedMult: 0.98, accelMult: 1.05, reaction: 0.10, lookAhead: 25, errorRate: 0.05, rubberBand: 0.06 },
+        'HARD':   { speedMult: 1.05, accelMult: 1.25, reaction: 0.25, lookAhead: 40, errorRate: 0.02, rubberBand: 0.08 }
     };
     
     const CURRENT_DIFFICULTY = 'MEDIUM';
@@ -55,12 +55,17 @@
     };
 
     const SAFETY = { ZOMBIE_TIMEOUT: 15000, MAX_RACE_TIME: 300000, MAINTENANCE_RATE: 2000 };
-    const PHYSICS = { gripAsphalt: 0.98, gripZebra: 0.85, gripOffroad: 0.55, steerSensitivity: 0.30, lateralSpeed: 0.026, maxLateralSpeed: 0.040 };
+    const PHYSICS = { gripAsphalt: 0.98, gripZebra: 0.85, gripOffroad: 0.55, steerSensitivity: 0.42, lateralSpeed: 0.029, maxLateralSpeed: 0.042 };
     // Body/wheel extents in drawKartSprite coordinates, converted by the same
     // sprite-to-road scale as renderWorld. Shadows are not collision surfaces.
     const KART_BODY_HALF_WIDTH = [62, 71, 68, 34, 55, 45, 60];
     const kartHalfWidth = modelId => (KART_BODY_HALF_WIDTH[modelId] || KART_BODY_HALF_WIDTH[0]) * .0022 * 1.55 / 1.5;
 
+    const ITEM_INFO = {
+        mushroom: { icon: '🍄', name: 'COGUMELO', hint: 'turbo na hora' },
+        banana:   { icon: '🍌', name: 'BANANA',   hint: 'solta atrás de você' },
+        shell:    { icon: '🐢', name: 'CASCO',    hint: 'atinge quem está na frente' }
+    };
     const KartAudio={initialized:false,isPlaying:false,voice:null,init(){this.initialized=!!window.GameAudio?.vehicleVoice;window.GameAudio?.unlock?.();},start(){if(this.isPlaying)return;this.init();this.voice=window.GameAudio?.vehicleVoice?.('kart','kart');this.isPlaying=!!this.voice;},stop(){this.voice?.dispose();this.voice=null;this.isPlaying=false;},update(speed,maxSpeed,driftIntensity,isOffroad,isTurbo){this.voice?.update(Math.abs(speed)/Math.max(1,maxSpeed)*24,speed>0?.8:0,isTurbo,!window.System?.paused);},crash(){window.GameAudio?.effect?.('impact');}};
 
     let segments = []; let trackLength = 0; let minimapShape=null;let minimapPath = []; let minimapBounds = {minX:0, maxX:0, minZ:0, maxZ:0, w:1, h:1};
@@ -459,7 +464,7 @@
             for(let i=0;i<4;i++){
                 const charId=available.length?available.splice(Math.floor(Math.random()*available.length),1)[0]:i%CHARACTERS.length,id='bot_'+i;
                 entrants[id]={id,name:CHARACTERS[charId].name,charId,isBot:true,x:(i%2===0?-.5:.5)*(1+i*.2),
-                    ai_speedMult:diff.speedMult+Math.random()*.1,ai_accelMult:diff.accelMult,ai_reaction:diff.reaction,ai_lookAhead:diff.lookAhead};
+                    ai_speedMult:diff.speedMult+(Math.random()-.5)*.06,ai_accelMult:diff.accelMult,ai_reaction:diff.reaction,ai_lookAhead:diff.lookAhead};
             }
             return entrants;
         },
@@ -683,7 +688,7 @@
                 botConfigs.forEach((cfg, i) => {
                     this.localBots.push({
                         id: 'cpu' + i, charId: cfg.char, pos: 0, x: (i % 2 === 0 ? -0.5 : 0.5) * (1 + i*0.2), speed: 0, lap: 1, status: 'RACING', finishTime: 0, name: cfg.name, color: CHARACTERS[cfg.char].color,
-                        ai_speedMult: diff.speedMult + (Math.random() * 0.1), ai_accelMult: diff.accelMult, ai_reaction: diff.reaction, ai_lookAhead: diff.lookAhead, ai_targetLane: (i % 2 === 0 ? -0.5 : 0.5), ai_laneTimer: 0,
+                        ai_speedMult: diff.speedMult + (Math.random() - .5) * .06, ai_accelMult: diff.accelMult, ai_reaction: diff.reaction, ai_lookAhead: diff.lookAhead, ai_targetLane: (i % 2 === 0 ? -0.5 : 0.5), ai_laneTimer: 0,
                         item: null, useItemTimer: 0, kartId: 0 
                     });
                 });
@@ -760,7 +765,9 @@
                 if (this.currentFase.mode === 'RACE' && this.finalRank <= this.currentFase.targetRank) isWin = true;
                 if (this.currentFase.mode === 'COIN_HUNT' && this.matchCoins >= this.currentFase.targetCoins) isWin = true;
 
-                const token=this.raceToken;this.finishTimer=setTimeout(() => {
+                const token=this.raceToken;
+                const finishStep=() => {
+                    if(window.System?.paused){this.finishTimer=setTimeout(finishStep,250);return;}
                     if(this.raceToken!==token||this.status!=='FINISHED'||this.state!=='SPECTATE_WAIT')return;
                     this.finishTimer=null;this.state = 'GAMEOVER'; KartAudio.stop();
                     const track=TRACKS[this.selectedTrack],save=window.Profile?.kartSave,time=this.raceElapsed;
@@ -772,9 +779,10 @@
                         }};
                         window.Profile.save?.();
                     }
-                    if(window.System.gameOver) { window.System.gameOver(this.score, isWin, this.matchCoins); } 
+                    if(window.System.gameOver) { window.System.gameOver(this.score, isWin, this.matchCoins); }
                     else { window.System.home(); }
-                }, 3000); 
+                };
+                this.finishTimer=setTimeout(finishStep, 3000);
             }
         },
 
@@ -842,8 +850,15 @@
                     let botTotalDist = (r.lap * trackLength) + r.pos;
                     let distBehind = playerTotalDist - botTotalDist;
 
+                    // Gentle, symmetric rubber-band: trailing bots close in a
+                    // little, a runaway leader eases off a little. It ramps
+                    // over ~6000 units instead of switching on at a cliff,
+                    // and never exceeds a few percent either way.
                     let dynamicRubberBand = 1.0;
-                    if (distBehind > 300 && diff.rubberBand > 0) { dynamicRubberBand = 1.0 + (Math.min(distBehind, 4000) / 4000) * diff.rubberBand; }
+                    if (diff.rubberBand > 0) {
+                        const gap = Math.max(-1, Math.min(1, (Math.abs(distBehind) - 500) / 6000)) * Math.sign(distBehind);
+                        dynamicRubberBand = 1.0 + gap * diff.rubberBand * (distBehind < 0 ? .8 : 1);
+                    }
 
                     const futureSeg = getSegment((r.pos + (r.ai_lookAhead * CONF.SEGMENT_LENGTH)) / CONF.SEGMENT_LENGTH);
                     const driveRatio = rChar.accel * CONF.FRICTION / (1 - (1-rChar.accel) * CONF.FRICTION);
@@ -1003,7 +1018,7 @@
                 // No camera mode: use the exact touch/keyboard state, not simulated poses.
                 const manual=window.ArcadeControls?.mode==="controls" ? d.arcadeManual : null;
                 if(manual){
-                    d.targetSteer=(Number(!!manual.right)-Number(!!manual.left))*.85*playOptions().sensitivity;
+                    d.targetSteer=Math.max(-1,Math.min(1,(Number(!!manual.right)-Number(!!manual.left))*playOptions().sensitivity));
                     detected=Boolean(manual.throttle||playOptions().autoAccelerate)&&!manual.brake;
                     // Item action is processed independently of steering mode.
                     d.virtualWheel.opacity=0;
@@ -1015,7 +1030,7 @@
                 if(!detected)d.turboLock=false;
                 if (Math.abs(d.targetSteer) < .055) d.targetSteer = 0;
                 const release = d.targetSteer === 0;
-                const response = release ? .48 : PHYSICS.steerSensitivity / Math.pow(Math.max(.5, char.weight), .25);
+                const response = release ? .58 : PHYSICS.steerSensitivity / Math.pow(Math.max(.5, char.weight), .25);
                 d.steer += (d.targetSteer - d.steer) * response;
                 if (Math.abs(d.steer) < .001) d.steer = 0;
             }
@@ -1062,11 +1077,20 @@
                 d.bounce = (Math.random() - 0.5) * d.vibration; 
             }
 
-            if ((window.ArcadeControls?.mode==='controls' ? d.arcadeManual?.drift && Math.abs(d.targetSteer) > .2 : Math.abs(d.targetSteer) > .5) && d.speed > 100 && absX < 1.3 && d.spinTimer <= 0) {
-                d.driftSparks = Math.min((d.driftSparks || 0) + 1, 100);
+            const driftHeld = window.ArcadeControls?.mode==='controls'
+                ? !!(d.arcadeManual?.drift && Math.abs(d.targetSteer) > .2)
+                : Math.abs(d.targetSteer) > .5;
+            d.drifting = driftHeld && d.speed > 100 && absX < 1.3 && d.spinTimer <= 0;
+            if (d.drifting) {
+                d.driftSparks = Math.min((d.driftSparks || 0) + (window.ArcadeControls?.mode==='controls' ? 1.7 : 1.2), 100);
                 if (Math.random() > 0.3) this.spawnParticle(w/2 + (d.targetSteer > 0 ? -30 : 30), partY, d.driftSparks > 70 ? 'drift_blue' : 'drift_yellow');
+            } else if (driftHeld && d.driftSparks > 0) {
+                // Still holding drift but off the road / too slow: the charge
+                // bleeds away instead of firing a boost into the grass.
+                d.driftSparks = Math.max(0, d.driftSparks - 1);
             } else if (d.driftSparks > 0) {
-                if (d.driftSparks > 70) { d.driftBoosts=(d.driftBoosts||0)+1; d.speed = Math.min(CONF.TURBO_MAX_SPEED, d.speed + 60); window.Sfx.play(600, 'square', 0.2, 0.2); d.vibration = 8; this.pushMsg("DRIFT BOOST!", "#0ff", 30); }
+                if (d.driftSparks > 70) { d.driftBoosts=(d.driftBoosts||0)+1; d.speed = Math.min(CONF.TURBO_MAX_SPEED, d.speed + 75); d.nitro = Math.min(100, d.nitro + 15); window.Sfx.play(600, 'square', 0.2, 0.2); d.vibration = 8; this.pushMsg("IMPULSO DE DRIFT! +NITRO", "#0ff", 30); }
+                else if (d.driftSparks > 35) { d.driftBoosts=(d.driftBoosts||0)+1; d.speed = Math.min(CONF.TURBO_MAX_SPEED, d.speed + 35); window.Sfx.play(520, 'square', 0.15, 0.15); this.pushMsg("MINI-IMPULSO!", "#9beee8", 26); }
                 d.driftSparks = 0;
             }
 
@@ -1103,7 +1127,8 @@
                                     o.collected = true; window.Sfx.play(1000, 'sine', 0.1);
                                     const possibleItems = ['mushroom', 'banana', 'shell'];
                                     d.item = possibleItems[Math.floor(Math.random() * possibleItems.length)];
-                                    this.pushMsg("CAIXA PEGA!", "#fff", 30);
+                                    const info = ITEM_INFO[d.item];
+                                    this.pushMsg(info.icon + ' ' + info.name + '! ITEM: ' + info.hint, "#fff", 26);
                                 } else if (o.type === 'banana') {
                                     // Imunidade de Dono da Banana (1.5 segundos após jogar)
                                     if (o.owner === this.networkId && (this.networkNow() - o.time < 1500)) return;
@@ -1126,7 +1151,7 @@
                 if (d.item === 'mushroom') {
                     d.speed = Math.min(CONF.TURBO_MAX_SPEED + 50, d.speed + 150);
                     window.Gfx.shakeScreen(15); window.Sfx.play(800, 'square', 0.3, 0.2);
-                    this.pushMsg("ITEM: TURBO!", "#f1c40f",18);
+                    this.pushMsg("🍄 COGUMELO: TURBO!", "#f1c40f",30);
                 } 
                 else if (d.item === 'banana') {
                     // Joga a banana pra trás
@@ -1138,7 +1163,7 @@
                     let hazId = 'b_' + this.networkId + '_' + Date.now();
                     segInfo.obs.push({ id: hazId, type: 'banana', x: d.playerX, collected: false, owner: this.networkId, time: this.networkNow() });
                     window.Sfx.play(300, 'sine', 0.2, 0.2);
-                    this.pushMsg("BANANA DROPADA!", "#f1c40f");
+                    this.pushMsg("🍌 BANANA ATRÁS! Quem passar, escorrega", "#f1c40f",26);
 
                     if (this.isOnline && this.roomRef) {
                         this.roomRef.child('shared/hazards/' + hazId).set({ pos: dropPos, x: d.playerX, owner: this.networkId, time: this.networkNow(),matchId:this.lastStartedMatch });
@@ -1153,7 +1178,8 @@
 
                     this.spawnShell('player',targetId,d.pos+200,d.playerX,Math.max(d.speed,200)+150);
                     window.Sfx.play(600, 'sawtooth', 0.2, 0.2);
-                    this.pushMsg("CASCO LANÇADO!", "#2ecc71"); // Adeus míssel
+                    const shellTarget = this.localBots.find(b => b.id === targetId) || this.rivals.find(rv => rv.id === targetId);
+                    this.pushMsg("🐢 CASCO" + (shellTarget?.name ? " EM " + shellTarget.name + "!" : " LANÇADO!"), "#2ecc71", 30);
                 }
                 d.item = null; d.itemCooldown = 60; 
             }
@@ -1167,7 +1193,8 @@
             // lateral velocity instead of adding acceleration on every tick.
             // Releasing a button must stop a lane change, not keep it drifting.
             const ratio = Math.max(0, Math.min(1.35, d.speed / CONF.MAX_SPEED));
-            const turnForce = d.steer * char.turnInfo * currentGrip * Math.sqrt(ratio);
+            const turnForce = d.steer * char.turnInfo * currentGrip * Math.sqrt(ratio) * (d.drifting ? 1.35 : 1);
+            if (d.drifting) d.speed *= 0.9995; // scrub: tighter line, small speed cost
             // The road turns under the axle: positive bends require right input.
             // Blend nearby segments to avoid a lateral jolt at a curve entrance.
             const segment=d.pos/CONF.SEGMENT_LENGTH,base=Math.floor(segment),fraction=segment-base;
@@ -1180,7 +1207,7 @@
             const edge=Math.sign(d.playerX)*Math.max(0,Math.min(1,(Math.abs(d.playerX)-.65)/.7));
             d.steeringHelp=d.inputActive&&d.spinTimer<=0?-curveDrift*help.curve-edge*help.edge*(1-Math.min(1,Math.abs(d.targetSteer))):0;
             const targetLateral = Math.max(-PHYSICS.maxLateralSpeed, Math.min(PHYSICS.maxLateralSpeed, turnForce * PHYSICS.lateralSpeed+curveDrift+d.steeringHelp));
-            const lateralResponse = d.targetSteer === 0 ? .48 : .30;
+            const lateralResponse = d.targetSteer === 0 ? .62 : .45;
             d.lateralInertia += (targetLateral - d.lateralInertia) * lateralResponse;
             if (d.speed < 1 || Math.abs(d.lateralInertia) < .00001) d.lateralInertia = 0;
             d.playerX += d.lateralInertia;
@@ -1582,7 +1609,11 @@
             ctx.fillStyle='#f0d69c';ctx.fillText(time+'  ·  SETOR '+(sector+1)+'/4',x+10,y+51,width-20);
             ctx.fillStyle='#223d4c';ctx.fillRect(x+10,y+40,width-20,3);
             ctx.fillStyle=d.turboLock?'#7de6f1':'#efb76b';ctx.fillRect(x+10,y+40,(width-20)*d.nitro/100,3);
-            if(d.item){ctx.textAlign='center';ctx.font='22px Arial';ctx.fillStyle='#fff';ctx.fillText(d.item==='mushroom'?'🍄':d.item==='banana'?'🍌':'🐢',x+width-22,y+23);}
+            if(d.item){const info=ITEM_INFO[d.item];ctx.textAlign='center';ctx.font='22px Arial';ctx.fillStyle='#fff';ctx.fillText(info.icon,x+width-22,y+23);
+                const label=info.icon+' '+info.name+' · ITEM: '+info.hint;ctx.font='bold 12px Arial';
+                const pw=Math.min(w-24,ctx.measureText(label).width+22),px=(w-pw)/2,py=h<500?52:60;
+                ctx.fillStyle='rgba(5,20,31,.85)';if(ctx.roundRect){ctx.beginPath();ctx.roundRect(px,py,pw,24,12);ctx.fill();}else ctx.fillRect(px,py,pw,24);
+                ctx.fillStyle='#ffe9a8';ctx.fillText(label,w/2,py+16,pw-14);}
             if(minimapPath.length){
                 const size=h<500?64:74,mx=12,my=72;ctx.fillStyle='rgba(5,20,31,.56)';ctx.fillRect(mx,my,size,size);
                 ctx.save();ctx.beginPath();ctx.rect(mx,my,size,size);ctx.clip();
@@ -1596,7 +1627,7 @@
             if(message){const cy=h<500?89:106,maxWidth=Math.min(360,w*.62);ctx.textAlign='center';ctx.font='bold 13px Arial';
                 const mw=Math.min(maxWidth,ctx.measureText(message.text).width+24);ctx.fillStyle='rgba(5,20,31,.82)';ctx.fillRect((w-mw)/2,cy-16,mw,27);ctx.fillStyle=message.color;ctx.fillText(message.text,w/2,cy+2,mw-16);}
             for(const m of hudMessages)m.life--;
-            if(d.driftSparks>0){const ready=d.driftSparks>70;ctx.textAlign='center';ctx.font='bold 11px Arial';ctx.fillStyle=ready?'#9beee8':'#ebd5a5';ctx.fillText(ready?'SOLTE O DRIFT · IMPULSO PRONTO':'DRIFT · '+Math.min(100,Math.floor(d.driftSparks/70*100))+'%',w/2,h*.76,Math.min(320,w-20));}
+            if(d.driftSparks>0){const ready=d.driftSparks>70;ctx.textAlign='center';ctx.font='bold 11px Arial';ctx.fillStyle=ready?'#9beee8':'#ebd5a5';ctx.fillText(ready?'SOLTE O DRIFT · IMPULSO PRONTO':d.driftSparks>35?'SOLTE: MINI-IMPULSO · SEGURE: IMPULSO MAIOR':'DRIFT · '+Math.min(100,Math.floor(d.driftSparks/70*100))+'%',w/2,h*.76,Math.min(360,w-20));}
             if(window.ArcadeControls?.mode==='camera'&&d.item){ctx.fillStyle='#e5f7eb';ctx.textAlign='center';ctx.font='bold 12px Arial';const progress=d.cameraItemGesture?.progress||0;ctx.fillText(progress?'USANDO ITEM · '+Math.round(progress*100)+'%':d.cameraItemGesture?.consumed?'VOLTE A MÃO AO VOLANTE PARA USAR OUTRO ITEM':!d.cameraItemGesture?.armed?'MANTENHA AS DUAS MÃOS NO VOLANTE PARA PREPARAR':'ITEM: LEVE UMA MÃO À CABEÇA POR 0,35s',w/2,h<500?h*.79:h*.84,w-24);}
             if(d.trackingLost&&d.status==='RACING'){ctx.fillStyle='rgba(6,18,32,.88)';ctx.fillRect(w*.08,h*.40,w*.84,64);ctx.fillStyle='#fff';ctx.textAlign='center';ctx.font='bold 15px Arial';ctx.fillText('CÂMERA SEM PILOTO',w/2,h*.40+24,w*.8);ctx.font='12px Arial';ctx.fillText('Mostre as duas mãos para acelerar e dirigir.',w/2,h*.40+46,w*.8);}
             window.KartRacecraftEvaluation?.draw(ctx,w,h,d);

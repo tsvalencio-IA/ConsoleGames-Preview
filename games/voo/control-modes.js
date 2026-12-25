@@ -156,7 +156,9 @@ const hub={
      // Do not hold Space for 350ms: that crosses two engine phases
      // (HANGAR->CALIBRATION->PLAYING), skipping the actual calibration UI.
      if(logic.state==="HANGAR" && (logic.mode==="SINGLE"||logic.mode==="FREE")){
-       logic.state="CALIBRATION";logic.timer=5;
+       // Calibration once per session/input mode; later starts fly directly.
+       if(logic._enterCalibrationOrStart)logic._enterCalibrationOrStart();
+       else{logic.state="CALIBRATION";logic.timer=2.5;}
      }else if(logic.state==="CALIBRATION"){
        logic.manualStartState=logic.state;
      }else if(logic.state==="LOBBY"||logic.state==="HANGAR"){
@@ -191,7 +193,7 @@ const hub={
    refreshFlight();
    const interval=setInterval(refreshFlight,160);
    hub.releases.push(()=>clearInterval(interval));
-   hub.showTip("MANCHE + ATIRAR LIVRE • MÍSSIL EXIGE TRAVA • REPÓRTER: FOTOGRAFE OS ALVOS");
+   hub.showTip("MANCHE + ATIRAR • MÍSSIL COM TRAVA");if(hub.tip)hub.tip.style.top="min(232px,55dvh)"; // below HUD cards/guide, never covering them
  },
  arControls(logic){
   const root=hub.createControls('ar-input combat-input',[

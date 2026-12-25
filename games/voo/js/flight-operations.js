@@ -18,7 +18,7 @@ function onStart(g){
  const op=g.flightOperation;if(!op)return;
  op.stage=op.kind==='carrier'?'catapult':op.kind==='emergency'?'return':'route';op.elapsed=0;op.index=0;op.stable=0;op.rescued=false;op.readyWindow=0;op.lastOpTime=null;op.gesture={armed:true,held:0,released:0};
  if(op.kind==='carrier'){Object.assign(g.ship,{x:carrier.x,y:carrier.y+9,z:carrier.z-carrier.l*.43,vx:0,vy:0,vz:0,speed:0,pitch:0,yaw:0,roll:0});g.onGround=true;g.pilot.throttle=1;g.manualThrottle=1;}
- else if(op.kind==='emergency'){Object.assign(g.ship,{x:240,y:680,z:-3400,yaw:0,pitch:0,roll:0});g.ship.engineHealth=Math.min(g.ship.engineHealth,32);}
+ else if(op.kind==='emergency'){Object.assign(g.ship,{x:240,y:680,z:-3400,yaw:0,pitch:0,roll:0});g.ship.engineHealth=Math.min(g.ship.engineHealth,32);g.manualThrottle=.9;g.pilot.throttle=.9;}
  else Object.assign(g.ship,{x:0,y:650,z:-2200,yaw:0,pitch:0,roll:0});
  g.view=null;
 }
@@ -28,7 +28,7 @@ function carrierGround(g,dt){
   p.y=carrier.y+9;p.vy=p.vx=0;p.pitch=p.roll=p.yaw=0;
   p.speed=clamp(p.speed+(g.pilot.throttle>.65?135:30)*Math.max(0,g.pilot.throttle)*dt,0,205);p.vz=p.speed;
   o.deckTravel=(o.deckTravel||0)+p.speed*dt;p.z=carrier.z-carrier.l*.43+o.deckTravel;
-  if(p.speed>=155&&o.deckTravel>carrier.l*.72){g.onGround=false;o.stage='route';p.vy=28;p.y+=2;g.pilot.targetPitch=Math.max(.12,g.pilot.targetPitch);}
+  if(p.speed>=120&&o.deckTravel>carrier.l*.72){g.onGround=false;o.stage='route';p.vy=16;p.y+=2;g.pilot.targetPitch=Math.max(.45,g.pilot.targetPitch);}
   return true;
  }
  if(o.stage==='landed'&&g.onGround){
@@ -225,7 +225,7 @@ function drawHud(ctx,w,h,g){
   const ready=o.kind==='reporter'&&o.stage==='route'&&(o.stable>=1||o.readyWindow>0);
   const stage=o.stage==='catapult'?'DECOLE DO CONVÉS':o.stage==='return'?'RETORNE À BASE E POUSE':o.stage==='landed'?'PARE NO CONVÉS':'PONTO '+(o.index+1)+'/'+(routes[o.kind]?.length||1);
   const hint=o.kind==='reporter'&&o.stage==='route'?(ready?(window.ArcadeControls?.mode==='camera'?'ERGA UMA MÃO PARA FOTO':'APERTE FOTOGRAFAR'):o.stable>0?'ESTABILIZE PARA FOTO':'APROXIME-SE DO ALVO'):o.kind==='rescue'?(o.rescued?'VÍTIMA A BORDO':o.stage==='route'?'RESGATE '+o.stable.toFixed(1)+'/3.5 s':''):o.kind==='patrol'&&o.stage==='route'?'OBSERVAÇÃO '+o.stable.toFixed(1)+'/1 s':o.kind==='carrier'&&o.stage==='route'?'PATRULHA '+o.stable.toFixed(1)+'/1 s':'';
-  const top=h<530?83:102;
+  const top=w<=720||h<=500?228:102;
   ctx.fillStyle='rgba(5,30,44,.84)';ctx.fillRect(w*.06,top,w*.88,46);
   ctx.textAlign='center';ctx.font='bold 12px Arial';ctx.fillStyle='#c9faf3';ctx.fillText(labels[o.kind]+' · '+stage,w/2,top+17,w*.83);
   ctx.font='bold 11px Arial';ctx.fillStyle=ready?'#a8ffd0':'#ffe1a3';
