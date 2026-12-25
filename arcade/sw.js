@@ -1,6 +1,6 @@
 /* The console worker owns its shell. Each game keeps its own cache. */
 "use strict";
-const SHELL_VERSION=23;
+const SHELL_VERSION=24; // jogabilidade 20261225: voo/tenis/kart no console
 const PREFIX="thiaguinho-arcade-shell-v";
 const SCOPE=new URL(self.registration.scope);
 const MOUNT='@'+encodeURIComponent(SCOPE.pathname);

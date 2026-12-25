@@ -3,7 +3,7 @@
 const PREFIX="thiaguinho-console-static-";
 const SCOPE=new URL(self.registration.scope);
 const MOUNT='@'+encodeURIComponent(SCOPE.pathname);
-const CACHE=PREFIX+"v10"+MOUNT;
+const CACHE=PREFIX+"v11-jogabilidade20261225"+MOUNT;
 const APP_SHELL=["./arcade/canonical-navigation.js?v=20261120","./account-access.js","./","./index.html","./styles.css","./app.js","./firebase-config.js","./manifest.webmanifest","./icons/icon.svg","./covers/otthi.svg","./covers/familia.svg","./covers/kart.svg","./covers/boxe.svg","./covers/tenis.svg","./covers/ar.svg","./covers/voo.svg","./covers/danca.svg"];
 const SHELL_URLS=new Set(APP_SHELL.map(path=>new URL(path,SCOPE).href));
 self.addEventListener("install",event=>{

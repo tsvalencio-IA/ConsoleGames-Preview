@@ -3,7 +3,7 @@
 // Release 2026-10-22 war3: refresh touch look and ADS in the game shell while retaining cached local recognition models.
 "use strict";
 const PREFIX="thia-arcade-voo-";
-const CACHE=PREFIX+"flight-academy-v43-hud-clear1-integracao20261120-menu20261125";
+const CACHE=PREFIX+"flight-academy-v44-jogabilidade20261225";
 const FILES=[
 "./audio/engine-fiat-idle.ogg",
 "./audio/engine-fiat-load.ogg",
@@ -36,11 +36,11 @@ const FILES=[
   './js/admin.js',
   './js/game_run.js',
   './world-renderer.js?v=20261114-shared-prep1',
-  './js/flight-operations.js?v=20261120-gesture1',
-  './js/game_flight.js?v=20261120-gesture1',
+  './js/flight-operations.js?v=20261225-jogabilidade1',
+  './js/game_flight.js?v=20261225-jogabilidade1',
   '../otthi/assets/js/world-venue-trip.js?v=20261120-route1',
   './js/flight-world-return.js?v=20261116-flight1',
-  './control-modes.js?v=20261117-start-latch1',
+  './control-modes.js?v=20261225-jogabilidade1',
   '../../arcade/canonical-navigation.js?v=20261120'
 ];
 importScripts('../../arcade/game-cache.js?v=20261120');
