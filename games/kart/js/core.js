@@ -447,7 +447,13 @@ window.System = {
         document.getElementById('menu-screen').classList.remove('hidden');
         window.Profile.updateUI(); 
     },
-    home: () => { window.Sfx.click(); window.System.menu(); },
+    home: () => {
+        window.Sfx.click();
+        // Home no meio da corrida pausa de verdade (congela e volta pelos
+        // controles); sair é escolha dentro da pausa, não um toque perdido.
+        if(window.System.activeGame && window.ArcadePause?.open({onlyRacing:true})) return;
+        window.System.menu();
+    },
     // Arcade: resultado -> fases do mesmo jogo em um toque, sem recarregar login.
     replay: () => {
         window.System.menu();

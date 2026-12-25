@@ -170,7 +170,18 @@ const hub={
     if(visible){
       const item=root.querySelector('[data-control="item"]');
       const nitro=root.querySelector('[data-control="nitro"]');
-      if(item){item.disabled=!logic.item;item.setAttribute("aria-label",logic.item?"Usar item: "+logic.item:"Nenhum item disponível")}
+      if(item){
+        const info={mushroom:["🍄","COGUMELO","turbo na hora"],banana:["🍌","BANANA","solta atrás de você"],shell:["🐢","CASCO","atinge quem está na frente"]}[logic.item];
+        item.disabled=!logic.item;
+        item.setAttribute("aria-label",info?"Usar item "+info[1]+": "+info[2]:"Nenhum item disponível");
+        const shown=logic.item||"";
+        if(item.dataset.itemShown!==shown){
+          item.dataset.itemShown=shown;
+          const glyph=item.querySelector(".kart-control-glyph"),label=item.querySelector(".kart-control-name");
+          if(glyph)glyph.textContent=info?info[0]:"◈";
+          if(label)label.textContent=info?info[1]:"ITEM";
+        }
+      }
       if(nitro){
         const n=Math.max(0,Math.min(100,Number(logic.nitro)||0));
         nitro.style.setProperty("--nitro-fill",n+"%");

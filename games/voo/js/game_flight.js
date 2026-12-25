@@ -10,22 +10,33 @@
     // 1. CONFIGURAÇÕES FÍSICAS E METADADOS AAA
     // -----------------------------------------------------------------
     const GAME_CONFIG = {
-        GRAVITY: 9.80665,     
-        R_GAS: 287.05,        
-        GAMMA: 1.4,           
-        MAX_ALTITUDE: 50000   
+        GRAVITY: 9.80665,
+        R_GAS: 287.05,
+        GAMMA: 1.4,
+        MAX_ALTITUDE: 50000,
+        // One clear rotation speed everywhere (guide, ground roll, liftoff):
+        // 65 m/s = 234 km/h. Stall only exists airborne, below 50 m/s.
+        ROTATION_SPEED: 65,
+        STALL_SPEED: 50,
+        // Stick demand (-1..1) maps to a flyable attitude, never 57 degrees
+        // of pitch on the runway (that alpha drag trapped the jet at 165 km/h).
+        MAX_PITCH: 0.34,
+        MAX_ROLL: 0.85
     };
 
     const BASE_PLANE_STATS = {
-        thrust: 400000,
-        mass: 12000, 
+        // Equilibrium: ~235 m/s at cruise throttle, ~300 m/s (Mach ~0.9) at
+        // full power, supersonic only with afterburner. Takeoff roll at full
+        // power reaches rotation in about 5-6 s.
+        thrust: 165000,
+        mass: 12000,
         wingArea: 40.0,
-        cd0: 0.02, 
-        kInduced: 0.04, 
-        clMax: 4.5,
-        stallAngle: 1.2,
-        maxPitchRate: 3.0, 
-        maxRollRate: 4.5,
+        cd0: 0.05,
+        kInduced: 0.085,
+        clMax: 1.55,
+        stallAngle: 0.34,
+        maxPitchRate: 2.6,
+        maxRollRate: 3.4,
         overheatThreshold: 100
     };
 
@@ -328,9 +339,9 @@
                         } else if (self.state === 'HANGAR') {
                             self._processHangarClick(touchX, touchY, window.innerWidth, window.innerHeight);
                         } else if (self.state === 'CALIBRATION') {
-                            // Calibration only completes via the explicit CONTINUAR
-                            // control or by holding a valid camera pose for 5 seconds.
-                            // Touching the canvas must never force timer to zero.
+                            // Explicit PULAR pill drawn by _drawCalib (bottom
+                            // band). Taps elsewhere never skip calibration.
+                            if (touchY > window.innerHeight * 0.82) self.manualStartState = 'CALIBRATION';
                         } else if (self.state === 'PLAYING') {
                             self.pilot.headTilt = true;
                             setTimeout(() => { self.pilot.headTilt = false; }, 250);
@@ -410,7 +421,7 @@
             
             this.net.sessionRef.child('state').on('value', snap => {
                 if (snap.val() === 'HANGAR' && self.state === 'LOBBY') self.state = 'HANGAR';
-                if (snap.val() === 'PLAYING' && self.state === 'HANGAR') { self.state = 'CALIBRATION'; self.timer = 5.0; }
+                if (snap.val() === 'PLAYING' && self.state === 'HANGAR') { self._enterCalibrationOrStart(); }
             });
         },
 
@@ -456,6 +467,29 @@
             this.airframe=id;this._saveCareer();return true;
         },
 
+        // Calibration teaches the input once per session and per input mode;
+        // later missions go straight to flight. It is also skippable (INICIAR
+        // in controls, tap PULAR / space in camera) and never refills in a loop.
+        _calibrationKey: function(){return window.ArcadeControls?.mode||'controls';},
+        _applyCruisePower: function(){
+            // Airborne starts at cruise, not full power: the jet must not
+            // accelerate by itself to absurd speed with no input. Applied on
+            // the real entry path (calibration finish/skip), so hangar
+            // airframe changes keep their own throttle defaults.
+            if(this.flightSchool||this.isHelicopter())return;
+            if(window.ArcadeControls?.mode==='controls'){this.manualThrottle=.42;this.pilot.throttle=.42;}
+            else if(window.ArcadeControls?.mode==='camera'){this.manualThrottle=.72;this.pilot.throttle=.72;}
+        },
+        _enterCalibrationOrStart: function(){
+            this.calibrationDone=this.calibrationDone||{};
+            if(this.calibrationDone[this._calibrationKey()]){this._applyCruisePower();this._startMission();return 'PLAYING';}
+            this.state='CALIBRATION';this.timer=2.5;return 'CALIBRATION';
+        },
+        _finishCalibration: function(){
+            this.calibrationDone=this.calibrationDone||{};
+            this.calibrationDone[this._calibrationKey()]=true;
+            this._applyCruisePower();this._startMission();
+        },
         _processHangarClick: function(x, y, w, h) {
             let buy = (cost, type) => {
                 if (this.upgrades[type]<5 && this.session.cash >= cost) {
@@ -480,23 +514,30 @@
                 if ((this.mode === 'PVP' || this.mode === 'COOP') && this.net.isHost && this.net.sessionRef) {
                     this.net.sessionRef.child('state').set('PLAYING');
                     if (this.net.sharedRef) this.net.sharedRef.set({ wave: 1, teamKills: 0, bossDefeated:false }); 
-                } else if (this.mode === 'SINGLE' || this.mode === 'FREE') { 
-                    this.state = 'CALIBRATION'; this.timer = 5.0; 
+                } else if (this.mode === 'SINGLE' || this.mode === 'FREE') {
+                    this._enterCalibrationOrStart();
                 }
             }
         },
 
         _startMission: function() {
-            this.onGround=false;this.landingQuality=null;
+            this.onGround=!!this.flightSchool;this.landingQuality=null;
             this.currentStats=JSON.parse(JSON.stringify(BASE_PLANE_STATS));
-            this.currentStats.thrust+=((this.upgrades.engine-1)*50000);
+            this.currentStats.thrust+=((this.upgrades.engine-1)*22000);
             this.ship.maxHp=100+(this.upgrades.armor-1)*100;
             if(this.airframe==='interceptor'){this.currentStats.thrust*=1.12;this.currentStats.mass*=.95;this.currentStats.maxRollRate*=1.15;}
             if(this.airframe==='sentinel'){this.ship.maxHp*=1.25;this.currentStats.mass*=1.15;this.currentStats.maxRollRate*=.85;}
             if(this.isHelicopter()){this.ship.maxHp*=this.airframe==='guardian'?1.5:1.1;Object.assign(this.ship,{x:0,y:380,z:-1500,vx:0,vy:0,vz:0,speed:0,yaw:0,pitch:0,roll:0,isStalling:false});this.manualThrottle=.5;this.pilot.throttle=.5;this.view=null;}
             this.ship.hp=this.ship.maxHp;
             this.state = 'PLAYING';
-            if(this.flightSchool){Object.assign(this.ship,{x:0,y:8,z:-2200,vx:0,vy:0,vz:0,speed:0,yaw:0,pitch:0,roll:0});this.manualThrottle=.7;this.pilot.throttle=.7;this.flightSchool.stage='takeoff';this.flightSchool.gate=0;this.view=null;}
+            if(this.flightSchool){
+                Object.assign(this.ship,{x:0,y:8,z:-2200,vx:0,vy:0,vz:0,speed:0,mach:0,yaw:0,pitch:0,roll:0,isStalling:false});
+                // Controls: parked until the player adds power (+ POT).
+                // Camera has no throttle control, so it keeps auto thrust.
+                const startPower=window.ArcadeControls?.mode==='controls'?0:0.85;
+                this.manualThrottle=startPower;this.pilot.throttle=startPower;
+                this.flightSchool.stage='takeoff';this.flightSchool.gate=0;this.view=null;
+            }
             this.session.wave=1;this.bossDefeated=false;this.pvpDefeated=new Set();
             this.entities = [];
             this.bullets = [];
@@ -544,8 +585,8 @@
 
                 if (this.state === 'HANGAR') {
                     if (startPressed) {
-                        if (this.mode === 'SINGLE' || this.mode === 'FREE') { 
-                            this.state = 'CALIBRATION'; this.timer = 5.0; 
+                        if (this.mode === 'SINGLE' || this.mode === 'FREE') {
+                            this._enterCalibrationOrStart();
                         } else if (this.net.isHost && this.net.sessionRef) { 
                             this.net.sessionRef.child('state').set('PLAYING'); 
                         }
@@ -557,23 +598,16 @@
                 this._readPose(pose, w, h, dt); 
 
                 if (this.state === 'CALIBRATION') {
-                    if(window.ArcadeControls?.mode==='controls')this.timer=5.0;
+                    if(window.ArcadeControls?.mode==='controls')this.timer=2.5;
                     else if(this.pilot.active)this.timer-=dt;
-                    else {
-                        this.timer += dt * 2; 
-                        if (this.timer > 5.0) this.timer = 5.0;
-                    }
-                    
+                    // Hands lost: pause the countdown. Refilling it made the
+                    // calibration loop forever for anyone who moved.
                     this._drawCalib(ctx, w, h);
-                    if ((window.ArcadeControls?.mode==='controls' && startPressed) ||
-                       (window.ArcadeControls?.mode!=='controls' && this.pilot.active && this.timer <= 0)) {
-                        this.currentStats.thrust = BASE_PLANE_STATS.thrust + ((this.upgrades.engine - 1) * 50000);
-                        this.ship.maxHp = 100 + ((this.upgrades.armor - 1) * 100);
-                        this.ship.hp = this.ship.maxHp;
+                    if (startPressed || (window.ArcadeControls?.mode!=='controls' && this.pilot.active && this.timer <= 0)) {
                         this.ship.engineHealth = 100;
                         this.ship.wingHealth = 100;
                         this.ship.structuralIntegrity = 100;
-                        this._startMission(); 
+                        this._finishCalibration();
                     }
                     return 0;
                 }
@@ -623,96 +657,127 @@
                     });
                 }
 
-                let V=Math.max(1,Math.hypot(this.ship.vx,this.ship.vy,this.ship.vz)),liftMag=0;
+                let V=Math.max(1,Math.hypot(this.ship.vx,this.ship.vy,this.ship.vz));
                 if(this.isHelicopter()){this._updateHelicopter(dt);}else{
-                let altitude = Math.max(0, Math.min(GAME_CONFIG.MAX_ALTITUDE, this.ship.y));
-                let tempK = 288.15 - 0.0065 * altitude; 
-                let airDensity = 1.225 * Math.pow(Math.max(0, 1 - 0.0000225577 * altitude), 4.2561); 
-                let speedOfSound = Math.sqrt(Math.max(1, GAME_CONFIG.GAMMA * GAME_CONFIG.R_GAS * tempK));
+                const ship=this.ship,stats=this.currentStats;
+                const altitude=Math.max(0,Math.min(GAME_CONFIG.MAX_ALTITUDE,ship.y));
+                const tempK=288.15-0.0065*altitude;
+                const airDensity=1.225*Math.pow(Math.max(0,1-0.0000225577*altitude),4.2561);
+                const speedOfSound=Math.sqrt(Math.max(1,GAME_CONFIG.GAMMA*GAME_CONFIG.R_GAS*tempK));
+                const pitchDemand=Math.max(-1,Math.min(1,this.pilot.targetPitch||0));
+                const rollDemand=Math.max(-1,Math.min(1,this.pilot.targetRoll||0));
+                const assist=window.ArcadePlaySettings?.get().assist!==false;
+                const carrierDeck=this.flightOperation?.kind==='carrier'&&this.onGround;
 
-                V = Math.hypot(this.ship.vx, this.ship.vy, this.ship.vz);
-                if (V === 0) V = 1;
-                this.ship.speed = V;
-                this.ship.mach = V / speedOfSound;
+                let currentThrust=stats.thrust*engEff;
+                if(ship.afterburner&&!this.onGround){
+                    ship.engineHeat+=dt*20;
+                    if(ship.engineHeat<stats.overheatThreshold){
+                        currentThrust*=1.5;
+                        if(Math.random()<0.3)this.fx.push(createParticle(ship.x-Math.sin(ship.yaw)*30,ship.y-10,ship.z-Math.cos(ship.yaw)*30,"#0cf",8,0.2,'afterburner'));
+                    }else currentThrust*=0.5;
+                }else ship.engineHeat=Math.max(0,ship.engineHeat-dt*10);
+                const thrustMag=currentThrust*Math.max(0,Math.min(1,this.pilot.throttle||0));
 
-                let cy = Math.cos(this.ship.yaw), sy = Math.sin(this.ship.yaw);
-                let cp = Math.cos(this.ship.pitch), sp = Math.sin(this.ship.pitch);
-                let cr = Math.cos(this.ship.roll), sr = Math.sin(this.ship.roll);
-
-                let fwdX = sy * cp, fwdY = sp, fwdZ = cy * cp;
-                // Positive bank means the right wing goes down and lift turns
-                // the flight path to the right, consistently with positive yaw.
-                let upX = -sy*sp*cr + cy*sr, upY = cp*cr, upZ = -cy*sp*cr - sy*sr;
-
-                let vDirX = this.ship.vx/V, vDirY = this.ship.vy/V, vDirZ = this.ship.vz/V;
-                let cosAlpha = fwdX*vDirX + fwdY*vDirY + fwdZ*vDirZ;
-                this.ship.alpha = Math.acos(Math.max(-1, Math.min(1, cosAlpha))) || 0;
-
-                let CL = this.ship.alpha * (this.currentStats.clMax / this.currentStats.stallAngle) + 0.5; 
-                this.ship.isStalling = !this.onGround && V < 40;
-                if (this.ship.isStalling) CL = 0.1; 
-
-                let CD = this.currentStats.cd0 + this.currentStats.kInduced * (CL * CL);
-                CD *= (1.0 + (1.0 - structEff)); 
-
-                let dynPress = 0.5 * airDensity * (V * V);
-                liftMag = dynPress * this.currentStats.wingArea * CL;
-                let dragMag = dynPress * this.currentStats.wingArea * CD;
-
-                let liftFx = upX * liftMag, liftFy = upY * liftMag, liftFz = upZ * liftMag;
-                let dragFx = -vDirX * dragMag, dragFy = -vDirY * dragMag, dragFz = -vDirZ * dragMag;
-                
-                let currentThrust = this.currentStats.thrust * engEff;
-                if (this.ship.afterburner) {
-                    this.ship.engineHeat += dt * 20;
-                    if (this.ship.engineHeat < this.currentStats.overheatThreshold) {
-                        currentThrust *= 1.5;
-                        if(Math.random() < 0.3) this.fx.push(createParticle(this.ship.x - fwdX*30, this.ship.y - fwdY*30, this.ship.z - fwdZ*30, "#0cf", 8, 0.2, 'afterburner'));
-                    } else {
-                        currentThrust *= 0.5; 
+                if(carrierDeck){
+                    // The catapult/arrestor in flight-operations owns deck motion.
+                    ship.vx=0;ship.vy=0;ship.vz=ship.speed;ship.pitch=0;ship.roll=0;
+                    ship.isStalling=false;ship.alpha=0;ship.mach=ship.speed/speedOfSound;ship.gForce=1;
+                    // position integrated by carrierGround (no double travel)
+                }else if(this.onGround){
+                    // ---- Ground roll: level, predictable, no stall, no Mach. ----
+                    // Pitch demand is stored, not applied, until rotation speed;
+                    // holding full up from parked can no longer trap the jet in
+                    // high-alpha drag below liftoff speed.
+                    let groundSpeed=Math.max(0,ship.vx*Math.sin(ship.yaw)+ship.vz*Math.cos(ship.yaw));
+                    const dynPress=0.5*airDensity*groundSpeed*groundSpeed;
+                    const dragMag=dynPress*stats.wingArea*(stats.cd0+0.02);
+                    let accel=thrustMag/stats.mass-dragMag/stats.mass;
+                    accel-=this.pilot.throttle<0.12?(groundSpeed>0.5?5.5+groundSpeed*0.07:0):0.35; // brakes / rolling resistance
+                    if(groundSpeed>92)accel-=(groundSpeed-92)*0.9; // never runs away on the ground
+                    groundSpeed=Math.max(0,groundSpeed+accel*dt);
+                    if(this.pilot.throttle<0.12&&groundSpeed<0.6)groundSpeed=0;
+                    // Gentle nose-wheel steering while taxiing/rolling out.
+                    if(groundSpeed>3&&groundSpeed<60)ship.yaw+=rollDemand*dt*Math.min(0.45,groundSpeed/90);
+                    ship.vx=Math.sin(ship.yaw)*groundSpeed;ship.vz=Math.cos(ship.yaw)*groundSpeed;ship.vy=0;
+                    ship.y=8;ship.speed=groundSpeed;ship.mach=groundSpeed/speedOfSound;
+                    ship.alpha=0;ship.isStalling=false;ship.gForce=1;
+                    ship.x+=ship.vx*dt;ship.z+=ship.vz*dt;
+                    const autoRotate=assist&&groundSpeed>=88&&this.pilot.throttle>0.6&&pitchDemand<=0.08;
+                    const rotate=groundSpeed>=GAME_CONFIG.ROTATION_SPEED&&(pitchDemand>0.08||autoRotate);
+                    if(rotate){
+                        this.onGround=false;this.autoRotate=autoRotate;
+                        ship.y=9.5; // clear of the touchdown check this same frame
+                        ship.vy=5+groundSpeed*0.07;
+                        ship.pitch=Math.max(ship.pitch,0.1);
+                        if(this.flightSchool?.stage==='takeoff')window.System?.msg?.('DECOLOU! SUBA SUAVE ATÉ O ARCO 1/5','#9cfac6');
                     }
-                } else {
-                    this.ship.engineHeat = Math.max(0, this.ship.engineHeat - dt * 10);
+                }else{
+                    // ---- Airborne: lift, drag, gravity along the flight path. ----
+                    V=Math.max(1,Math.hypot(ship.vx,ship.vy,ship.vz));
+                    ship.speed=V;ship.mach=V/speedOfSound;
+                    const flightPath=Math.asin(Math.max(-1,Math.min(1,ship.vy/V)));
+                    ship.alpha=ship.pitch-flightPath;
+                    ship.isStalling=V<GAME_CONFIG.STALL_SPEED||(ship.alpha>stats.stallAngle&&V<88);
+                    let CL=Math.max(-0.8,Math.min(stats.clMax,0.35+2.4*ship.alpha))*wingEff;
+                    if(ship.isStalling)CL*=0.45;
+                    let CD=(stats.cd0+stats.kInduced*CL*CL+(ship.isStalling?0.12:0)+0.35*Math.pow(Math.max(0,ship.mach-0.78),2)+(this.pilot.throttle<0.15?0.055:0))*(2-structEff); // transonic rise caps full power near Mach 1; idle power = airbrake, so approaches can actually slow down
+                    const dynPress=0.5*airDensity*V*V;
+                    const liftMag=dynPress*stats.wingArea*CL;
+                    const dragMag=dynPress*stats.wingArea*CD;
+                    const weight=stats.mass*GAME_CONFIG.GRAVITY;
+                    const sy=Math.sin(ship.yaw),cy=Math.cos(ship.yaw),cp=Math.cos(ship.pitch),sp=Math.sin(ship.pitch);
+                    const fwdX=sy*cp,fwdY=sp,fwdZ=cy*cp;
+                    const vDirX=ship.vx/V,vDirY=ship.vy/V,vDirZ=ship.vz/V;
+                    // Horizontal forces: thrust + drag. Vertical motion follows
+                    // the nose, minus sink when lift cannot carry the weight,
+                    // so slow flight descends instead of floating level.
+                    let ax=(fwdX*thrustMag-vDirX*dragMag)/stats.mass;
+                    let az=(fwdZ*thrustMag-vDirZ*dragMag)/stats.mass;
+                    const gravityAlong=GAME_CONFIG.GRAVITY*Math.sin(flightPath);
+                    ax-=vDirX*gravityAlong;az-=vDirZ*gravityAlong;
+                    ship.vx+=ax*dt;ship.vz+=az*dt;
+                    const liftRatio=Math.max(0,Math.min(1.15,liftMag/weight));
+                    const sink=(1-Math.min(1,liftRatio))*17+(ship.isStalling?7:0);
+                    const targetVy=fwdY*V-sink;
+                    ship.vy+=(targetVy-ship.vy)*(1-Math.exp(-dt*2.3));
+                    ship.gForce=Math.max(0.2,Math.min(9,liftRatio+Math.abs(Math.sin(ship.roll))*0.6));
+                    ship.x+=ship.vx*dt;ship.y+=ship.vy*dt;ship.z+=ship.vz*dt;
+                    V=Math.max(1,Math.hypot(ship.vx,ship.vy,ship.vz));ship.speed=V;ship.mach=V/speedOfSound;
                 }
 
-                let thrustMag = currentThrust * this.pilot.throttle;
-                let thrustFx = fwdX * thrustMag, thrustFy = fwdY * thrustMag, thrustFz = fwdZ * thrustMag;
-
-                let weight = this.currentStats.mass * GAME_CONFIG.GRAVITY;
-                let Fx = liftFx + dragFx + thrustFx;
-                let Fy = liftFy + dragFy + thrustFy - weight; 
-                let Fz = liftFz + dragFz + thrustFz;
-
-                let ax = Fx / this.currentStats.mass;
-                let ay = Fy / this.currentStats.mass;
-                let az = Fz / this.currentStats.mass;
-
-                let maxAccel = 15.0 * GAME_CONFIG.GRAVITY; 
-                let accMag = Math.hypot(ax, ay, az);
-                if (accMag > maxAccel) {
-                    ax = (ax / accMag) * maxAccel; ay = (ay / accMag) * maxAccel; az = (az / accMag) * maxAccel;
+                // ---- Attitude: demand maps to a flyable pitch/roll. ----
+                const blend=rate=>1-Math.exp(-dt*rate);
+                if(this.onGround){
+                    ship.roll+=(0-ship.roll)*blend(6);
+                    ship.pitch+=(0-ship.pitch)*blend(6);
+                }else if(!carrierDeck){
+                    const pitchCap=ship.speed<95?0.22:GAME_CONFIG.MAX_PITCH;
+                    let pitchTarget=Math.max(-pitchCap,Math.min(pitchCap,pitchDemand*GAME_CONFIG.MAX_PITCH));
+                    if(this.autoRotate){if(pitchDemand>0.08||ship.y>70)this.autoRotate=false;else pitchTarget=Math.max(pitchTarget,0.16);}
+                    if(ship.isStalling)pitchTarget=Math.min(pitchTarget,-0.12); // nose drops: recover speed
+                    ship.pitch+=(pitchTarget-ship.pitch)*blend(stats.maxPitchRate);
+                    ship.roll+=(rollDemand*GAME_CONFIG.MAX_ROLL-ship.roll)*blend(stats.maxRollRate*wingEff);
+                    if(!ship.isStalling){
+                        // Bank turns the jet; no pitch-up needed to steer. The
+                        // velocity vector turns with the nose (coordinated
+                        // turn): heading alone used to rotate while the
+                        // trajectory kept going straight, making gates and
+                        // targets nearly impossible to line up.
+                        const turnRate=Math.sin(ship.roll)*Math.max(0.3,Math.min(1.05,ship.speed/150))*0.85;
+                        const dYaw=turnRate*dt,cosD=Math.cos(dYaw),sinD=Math.sin(dYaw);
+                        const vx=ship.vx*cosD+ship.vz*sinD,vz=-ship.vx*sinD+ship.vz*cosD;
+                        ship.vx=vx;ship.vz=vz;ship.yaw+=dYaw;
+                    }
+                    ship.pitch=Math.max(-0.6,Math.min(0.6,ship.pitch));
                 }
-
-                this.ship.vx += ax * dt;
-                this.ship.vz += az * dt;
-
-                let targetVy = fwdY * this.ship.speed;
-                this.ship.vy += (targetVy - this.ship.vy) * 5.0 * dt;
-
-                this.ship.gForce = Math.hypot(ax, ay + GAME_CONFIG.GRAVITY, az) / GAME_CONFIG.GRAVITY;
-
-                this.ship.x += this.ship.vx * dt;
-                this.ship.y += this.ship.vy * dt;
-                this.ship.z += this.ship.vz * dt;
                 }
 
                 this._softenLandingApproach();
                 if(this.flightSchool){
-                    const onRunway=Math.abs(this.ship.x)<105&&Math.abs(this.ship.z)<3000;
-                    if(this.flightSchool.stage==='takeoff'&&this.ship.speed<65){this.ship.y=8;this.ship.vy=0;}
-                    if(this.ship.y<8){
+                    if(!this.onGround&&this.ship.y<8){
                       const gentle=this._landingGuidance().gentle; // Includes runway position, aligned heading, level wings, safe speed and sink rate.
-                      this.ship.y=8;this.ship.vy=0;
+                      this.ship.y=8;this.ship.vy=0;this.onGround=true;
                       if(this.flightSchool.stage==='landing'&&gentle)this._completeFlightSchool();
                       else if(this.flightSchool.stage!=='takeoff'&&!gentle){if(this.flightSchool.stage!=='retry'){this.flightSchool.stage='retry';this.flightSchool.retryTimer=2;}}
                     }
@@ -734,29 +799,10 @@
                 if(!this.flightSchool&&this.mode==='FREE'&&!this.isHelicopter())this._updateRunwayLanding(dt);
                 else if (!this.flightSchool && this.ship.y < floor) {
                     this.ship.y = floor;
-                    this.ship.vy = Math.max(0, this.ship.vy); 
-                    if (this.ship.pitch < 0) this.ship.pitch = 0; 
+                    this.ship.vy = Math.max(0, this.ship.vy);
+                    if (this.ship.pitch < 0) this.ship.pitch = 0;
                 }
 
-                if(!this.isHelicopter()){
-                let effectiveLift = liftMag * Math.max(0.5, this.ship.inputs.pitch); 
-                let turnRate = (effectiveLift * Math.sin(this.ship.roll)) / (this.currentStats.mass * V);
-                let arcadeTurn = Math.sin(this.ship.roll) * Math.max(0, this.ship.inputs.pitch) * 2.0; 
-                turnRate += arcadeTurn;
-
-                if (!this.ship.isStalling && !isNaN(turnRate)) {
-                    this.ship.yaw += Math.max(-2.5, Math.min(2.5, turnRate)) * dt; 
-                }
-
-                this.ship.roll += (this.pilot.targetRoll - this.ship.roll) * this.currentStats.maxRollRate * wingEff * dt;
-                this.ship.pitch += (this.pilot.targetPitch - this.ship.pitch) * this.currentStats.maxPitchRate * dt;
-                
-                if (this.ship.isStalling) {
-                    this.ship.pitch += (-0.2 - this.ship.pitch) * dt; 
-                }
-                this.ship.pitch = Math.max(-Math.PI/2.5, Math.min(Math.PI/2.5, this.ship.pitch));
-                
-                }
                 this._updateBattleWorld(dt);
                 if(!this.flightSchool)this._processCombat(dt, w, h);
                 this._spawnEnemies(); 
@@ -906,7 +952,7 @@
         _processCombat: function(dt, w, h) {
             const previous=this.combat.target,wasLocked=this.combat.locked;
             const heli=this.isHelicopter(),assisted=window.ArcadePlaySettings?.get().assist!==false;
-            const cone=(heli&&assisted?28:assisted?8:6)*Math.PI/180,acquire=heli&&assisted?.35:.65;
+            const cone=(heli&&assisted?28:assisted?9:6)*Math.PI/180,acquire=heli&&assisted?.35:assisted?.45:.65;
             this.combat.target=null;this.combat.locked=false;let closestAngle=Infinity;
             
             const scan = (obj, isPlayer, uid) => {
@@ -999,7 +1045,7 @@
             let maxEnemies = this.session.wave * 3;
             if (this.entities.filter(e => e.type && e.type.startsWith('jet')).length >= maxEnemies || Math.random() > 0.05) return;
             
-            let dist = 8000 + Math.random()*10000;
+            let dist = 5500 + Math.random()*6000;
             let fX = Math.sin(this.ship.yaw) * Math.cos(this.ship.pitch);
             let fZ = Math.cos(this.ship.yaw) * Math.cos(this.ship.pitch);
             let sx = this.ship.x + fX*dist + (Math.random()-0.5)*15000;
@@ -1009,7 +1055,7 @@
             this.entities.push({ 
                 airframe:rotorcraft?'kestrel':['falcon','interceptor','sentinel'][this.entities.length%3],
                 type: rotorcraft?'jet_helicopter':'jet_fighter', state: 'PATROL', x: sx, y: Math.max(1000, this.ship.y+(Math.random()-0.5)*4000), z: sz,
-                vx: -fX*250, vy: 0, vz: -fZ*250, hp: 150 * this.session.wave, yaw: this.ship.yaw + Math.PI, roll: 0, pitch: 0,
+                vx: -fX*210, vy: 0, vz: -fZ*210, hp: 100 + 50 * (this.session.wave - 1), yaw: this.ship.yaw + Math.PI, roll: 0, pitch: 0,
                 target: null, stateTimer: 0, active: true, engineHealth: 100, wingHealth: 100, structuralIntegrity: 100
             });
         },
@@ -1089,7 +1135,7 @@
                 e.yaw += newYawDiff * (e.isBoss ? 2.0 : 1.5) * wingEff * dt;
                 e.pitch += (targetPitch - e.pitch) * (e.isBoss ? 2.0 : 1.5) * wingEff * dt;
                 
-                let speed = e.type==='jet_helicopter'?100:e.isBoss ? 450 : (e.state === 'EVADE' ? 380 : 320);
+                let speed = e.type==='jet_helicopter'?100:e.isBoss ? 265 : (e.state === 'EVADE' ? 255 : 215);
                 let engEff = e.engineHealth ? Math.max(0.3, e.engineHealth / 100) : 1.0;
                 speed *= engEff;
                 
@@ -1133,7 +1179,7 @@
                 let fZ = Math.cos(this.ship.yaw) * Math.cos(this.ship.pitch);
                 this.entities.push({ 
                     type: 'boss', state: 'ENGAGE', x: this.ship.x + fX*12000, y: this.ship.y+2000, z: this.ship.z + fZ*12000, 
-                    vx: -fX*350, vy: 0, vz: -fZ*350, hp: 2000, yaw: this.ship.yaw + Math.PI, roll: 0, pitch: 0, isBoss: true, active: true, stateTimer: 0, engineHealth: 100, wingHealth: 100, structuralIntegrity: 100 
+                    vx: -fX*265, vy: 0, vz: -fZ*265, hp: 1300, yaw: this.ship.yaw + Math.PI, roll: 0, pitch: 0, isBoss: true, active: true, stateTimer: 0, engineHealth: 100, wingHealth: 100, structuralIntegrity: 100 
                 });
             } else if (currentKills >= 31 && this.session.wave === 3 &&
                 (this.bossDefeated === true || (this.mode === 'COOP' && this.net.sharedData?.bossDefeated === true))) {
@@ -1382,7 +1428,7 @@
         _landingGuidance: function(){
             const p=this.ship,altitude=Math.max(0,p.y-8),speed=Math.hypot(p.vx||0,p.vz||0),sink=Math.max(0,-(p.vy||0));
             const onRunway=Math.abs(p.x)<105&&Math.abs(p.z)<3000,aligned=Math.abs(Math.sin(p.yaw||0))<.28,level=Math.abs(p.roll||0)<.35;
-            let cue=this.onGround?(this.pilot.throttle>.6?(speed<65?'DECOLAGEM • ACELERE NIVELADO':'DECOLAGEM • CABRE SUAVEMENTE'):'NO SOLO • REDUZA A POTÊNCIA PARA PARAR'):onRunway&&p.vy>1&&this.pilot.throttle>.6?'DECOLAGEM • SUBIDA ESTÁVEL':!onRunway?'ALINHE À PISTA':!aligned?'ALINHE O NARIZ COM A PISTA':!level?'NIVELE AS ASAS':speed>115?'REDUZA A VELOCIDADE':sink>6?'CABRE SUAVEMENTE • REDUZA A DESCIDA':altitude<18?'SEGURE O NARIZ • TOQUE SUAVE':'APROXIMAÇÃO ESTÁVEL';
+            let cue=this.onGround?(this.pilot.throttle<.12&&speed<3?'NO SOLO • + POT PARA ACELERAR':this.pilot.throttle>.6?(speed<GAME_CONFIG.ROTATION_SPEED?'DECOLAGEM • ACELERE NIVELADO ATÉ 235 km/h':'AGORA: PUXE O MANCHE ↑ PARA SUBIR'):'NO SOLO • REDUZA A POTÊNCIA PARA PARAR'):onRunway&&p.vy>1&&this.pilot.throttle>.6?'DECOLAGEM • SUBIDA ESTÁVEL':!onRunway?'ALINHE À PISTA':!aligned?'ALINHE O NARIZ COM A PISTA':!level?'NIVELE AS ASAS':speed>115?'REDUZA A VELOCIDADE':sink>6?'CABRE SUAVEMENTE • REDUZA A DESCIDA':altitude<18?'SEGURE O NARIZ • TOQUE SUAVE':'APROXIMAÇÃO ESTÁVEL';
             return{altitude,speed,sink,onRunway,aligned,level,gentle:onRunway&&aligned&&level&&speed<120&&sink<7,cue};
         },
         _softenLandingApproach: function(){
@@ -1393,14 +1439,9 @@
         _updateRunwayLanding: function(dt){
             if(window.FlightOperations?.carrierGround(this,dt))return;
             const p=this.ship,g=this._landingGuidance();
-            if(this.onGround){
-                if(!g.onRunway||g.speed>65&&p.pitch>.04){this.onGround=false;return;}
-                p.y=8;p.vy=0;p.pitch=Math.max(0,Math.min(.12,p.pitch));p.roll=0;
-                const friction=Math.exp(-Math.max(0,dt)*(this.pilot.throttle<.12?.75:.04));p.vx*=friction;p.vz*=friction;
-                return;
-            }
-            if(g.onRunway&&p.y<=8){
-                p.y=8;p.vy=0;p.pitch=0;this.pilot.targetPitch=0;this.onGround=true;
+            if(this.onGround)return; // ground roll, braking and rotation: physics step
+            if(g.onRunway&&p.y<=8&&p.vy<=0.5){ // descending only: liftoff is not a touchdown
+                p.y=8;p.vy=0;p.pitch=0;this.pilot.targetPitch=0;this.onGround=true;p.isStalling=false;
                 this.landingQuality=g.gentle?'smooth':'firm';
             }else if(!g.onRunway&&p.y<50){p.y=50;p.vy=Math.max(0,p.vy);if(p.pitch<0)p.pitch=0;}
         },
@@ -1421,12 +1462,14 @@
             const quad=(points,color)=>{const pp=points.map(p=>this._projectView(...p,w,h));if(pp.some(p=>!p.visible))return;ctx.beginPath();pp.forEach((p,i)=>i?ctx.lineTo(p.x,p.y):ctx.moveTo(p.x,p.y));ctx.closePath();ctx.fillStyle=color;ctx.fill();};
             // One continuous runway at ground level, rendered in the same camera space.
             for(let z=-3000;z<3000;z+=100){quad([[-110,0,z],[110,0,z],[110,0,z+100],[-110,0,z+100]],'#394856');if(z%300===0)quad([[-4,.3,z],[4,.3,z],[4,.3,z+65],[-4,.3,z+65]],'#f4f2d9');}
-            const school=this.flightSchool,guide=this._landingGuidance(),guideY=w<=720||h<=500?182:h*.19,guideW=w>h?Math.max(180,w-300):w*.84,guideX=(w-guideW)/2;
+            const school=this.flightSchool,guide=this._landingGuidance(),guideY=w<=720||h<=500?186:h*.19,guideW=w>h?Math.max(180,w-300):w*.84,guideX=(w-guideW)/2;
             if(!school){if(Math.abs(this.ship.x)<1200&&Math.abs(this.ship.z)<4200&&this.ship.y<350){ctx.save();ctx.fillStyle='rgba(6,21,37,.86)';ctx.fillRect(guideX,guideY,guideW,40);ctx.fillStyle='#d9f1ed';ctx.textAlign='center';ctx.font='bold 12px Arial';ctx.fillText(guide.cue,w/2,guideY+15,guideW-16);ctx.font='11px Arial';ctx.fillText(Math.round(guide.speed*3.6)+' km/h · '+Math.round(guide.altitude)+' m · descida '+guide.sink.toFixed(1)+' m/s',w/2,guideY+31,guideW-16);ctx.restore();}return;}
             const gate=this._schoolGates()[school.gate];
             if(school.stage==='gates'&&gate){const center=this._projectView(gate.x,gate.y,gate.z,w,h);if(center.visible){const radius=Math.min(w*.28,Math.max(7,300*center.s));ctx.strokeStyle='#88e9e1';ctx.lineWidth=3;ctx.beginPath();ctx.arc(center.x,center.y,radius,0,Math.PI*2);ctx.stroke();ctx.fillStyle='#fff';ctx.font='bold 12px Arial';ctx.textAlign='center';ctx.fillText((school.gate+1)+'/5',center.x,center.y-radius-10);}else{ctx.fillStyle='#ffdc88';ctx.font='bold 12px Arial';ctx.textAlign='center';ctx.fillText('VIRE PARA O PRÓXIMO ARCO',w/2,h*.30);}}
-            const labels={takeoff:'DECOLAGEM • acelere; acima de 235 km/h, suba suavemente',gates:'CURVAS • atravesse o arco '+(school.gate+1)+'/5',landing:'POUSO • alinhe à pista, reduza potência e desça suavemente',complete:'TREINAMENTO CONCLUÍDO • decolagem, curvas e pouso',retry:'POUSO INVÁLIDO • NOVA TENTATIVA EM INSTANTES'};
-            ctx.save();ctx.fillStyle='rgba(6,21,37,.85)';ctx.fillRect(w*.07,guideY,w*.86,33);ctx.fillStyle=school.complete?'#a6f1bd':'#e4f5ff';ctx.font='bold '+Math.min(14,Math.max(10,w*.028))+'px Arial';ctx.textAlign='center';ctx.fillText(school.stage==='landing'?guide.cue+' · '+Math.round(guide.speed*3.6)+' km/h · '+Math.round(guide.altitude)+' m':school.stage==='retry'?'POUSO INVÁLIDO • RETORNO AO INÍCIO EM '+Math.max(0,Math.ceil(school.retryTimer||0))+'s':labels[school.stage]||'',w/2,guideY+21,w*.82);ctx.restore();
+            const kmh=Math.round(this.ship.speed*3.6);
+            const takeoffCue=this.onGround?(this.pilot.throttle<.12?'DECOLAGEM • toque + POT até 100%':this.ship.speed<GAME_CONFIG.ROTATION_SPEED?'DECOLAGEM • '+kmh+' / 235 km/h • manche neutro':'AGORA: PUXE O MANCHE ↑ • '+kmh+' km/h'):'SUBA SUAVE • arco 1/5 à frente';
+            const labels={takeoff:takeoffCue,gates:'ARCO '+(school.gate+1)+'/5 • atravesse o círculo',landing:'POUSO • alinhe à pista e desça suave',complete:'TREINAMENTO CONCLUÍDO ✓',retry:'POUSO INVÁLIDO • NOVA TENTATIVA EM INSTANTES'};
+            ctx.save();ctx.fillStyle='rgba(6,21,37,.88)';const bw=Math.min(w-16,560);ctx.fillRect((w-bw)/2,guideY,bw,34);ctx.fillStyle=school.complete?'#a6f1bd':'#e4f5ff';ctx.font='bold '+Math.min(14,Math.max(11,w*.03))+'px Arial';ctx.textAlign='center';ctx.fillText(school.stage==='landing'?guide.cue+' · '+kmh+' km/h · '+Math.round(guide.altitude)+' m':school.stage==='retry'?'POUSO INVÁLIDO • RETORNO EM '+Math.max(0,Math.ceil(school.retryTimer||0))+'s':labels[school.stage]||'',w/2,guideY+22,bw-14);ctx.restore();
         },
         updateAudio: function(){
             const active=this.state==='PLAYING'&&!window.System?.paused&&!document.hidden;
@@ -1441,7 +1484,7 @@
         _updateView: function(w,h){
             const opts=window.ArcadePlaySettings?.get()||{},p=this.ship;
             if(opts.camera==='cockpit'){this.view={x:p.x,y:p.y,z:p.z,pitch:p.pitch,yaw:p.yaw,roll:p.roll};return;}
-            const distance={near:180,medium:280,far:420}[opts.distance]||420;
+            const distance={near:150,medium:230,far:330}[opts.distance]||330;
             let v=this.view;
             if(!v||Math.hypot(v.x-p.x,v.y-p.y,v.z-p.z)>distance*5)v=this.view={x:p.x,y:p.y,z:p.z,pitch:p.pitch-.10,yaw:p.yaw,roll:0};
             const blend=.18,angle=(a,b)=>a+Math.atan2(Math.sin(b-a),Math.cos(b-a))*blend;
@@ -1862,21 +1905,25 @@
             let p = this.ship;
             
             if (w <= 720 || h <= 500) {
-                // Instrumentos compactos: visão do céu e do alvo livres no celular.
+                // Compact cards inside 393 px: speed+power left, altitude
+                // centre (right side stays free for the DOM PAUSA button).
                 ctx.save();
-                const px=Math.min(110,Math.max(74,w*.22));
-                const cardY=54,cardH=33,rightX=Math.min(w-px-8,w/2+8);
-                ctx.fillStyle='rgba(3,15,28,.78)';
+                const px=Math.min(118,Math.max(84,w*.27));
+                const cardY=54,cardH=46,rightX=Math.min(w-px-8,w/2+6);
+                ctx.fillStyle='rgba(3,15,28,.82)';
                 if(ctx.roundRect){
                     ctx.beginPath();ctx.roundRect(8,cardY,px,cardH,8);ctx.fill();
                     ctx.beginPath();ctx.roundRect(rightX,cardY,px,cardH,8);ctx.fill();
                 }else {ctx.fillRect(8,cardY,px,cardH);ctx.fillRect(rightX,cardY,px,cardH);}
                 ctx.fillStyle='#8eeaff';ctx.font='bold 10px Arial';ctx.textAlign='center';
-                ctx.fillText('VELOCIDADE',8+px/2,cardY+12);
-                ctx.fillText('ALTITUDE',rightX+px/2,cardY+12);
-                ctx.fillStyle='#f4ffff';ctx.font='bold 14px Arial';
-                ctx.fillText(String(Math.max(0,Math.round(p.speed*3.6)))+' km/h',8+px/2,cardY+27);
-                ctx.fillText(String(Math.round(p.y))+' m',rightX+px/2,cardY+27);
+                ctx.fillText('VELOCIDADE',8+px/2,cardY+13,px-6);
+                ctx.fillText('ALTITUDE',rightX+px/2,cardY+13,px-6);
+                ctx.fillStyle='#f4ffff';ctx.font='bold 16px Arial';
+                ctx.fillText(String(Math.max(0,Math.round(p.speed*3.6)))+' km/h',8+px/2,cardY+31,px-6);
+                ctx.fillText(String(Math.round(p.y))+' m',rightX+px/2,cardY+31,px-6);
+                ctx.fillStyle=p.afterburner?'#ffb35c':'#b5e5ff';ctx.font='bold 10px Arial';
+                ctx.fillText((this.isHelicopter()?'COLETIVO ':'POTÊNCIA ')+Math.round(this.pilot.throttle*100)+'%',8+px/2,cardY+43,px-6);
+                ctx.fillText(this.onGround?'NO SOLO':'MACH '+p.mach.toFixed(2),rightX+px/2,cardY+43,px-6);
                 ctx.restore();
             } else {
             ctx.fillStyle='rgba(0,20,10,0.5)'; ctx.fillRect(10, h/2 - 120, 50, 240);
@@ -1903,7 +1950,17 @@
             }
 
             this._drawFlightInstruments(ctx,w,h);
-            ctx.save();ctx.fillStyle='#b5e5ff';ctx.font='bold 11px Arial';ctx.textAlign=this.isHelicopter()?'left':'center';ctx.fillText((this.isHelicopter()?'COLETIVO ':'POTÊNCIA ')+Math.round(this.pilot.throttle*100)+'%'+(this.isHelicopter()?' · 50% PAIRA':''),this.isHelicopter()?14:w/2,this.isHelicopter()?h-Math.min(182,h*.46):h-28,this.isHelicopter()?Math.max(140,w*.48):w-30);ctx.restore();
+            if(w>720&&h>500){ctx.save();ctx.fillStyle='#b5e5ff';ctx.font='bold 11px Arial';ctx.textAlign=this.isHelicopter()?'left':'center';ctx.fillText((this.isHelicopter()?'COLETIVO ':'POTÊNCIA ')+Math.round(this.pilot.throttle*100)+'%'+(this.isHelicopter()?' · 50% PAIRA':''),this.isHelicopter()?14:w/2,this.isHelicopter()?h-Math.min(182,h*.46):h-28,this.isHelicopter()?Math.max(140,w*.48):w-30);ctx.restore();}
+            // Objective always visible in combat modes: kills to the next wave/boss.
+            if((this.mode==='SINGLE'||this.mode==='COOP'||this.mode==='PVP')&&!this.flightSchool){
+                const goal=this.mode==='PVP'?1:this.session.wave===1?15:this.session.wave===2?30:31;
+                const kills=this.mode==='COOP'?(this.net.sharedData?.teamKills||this.session.kills):this.session.kills;
+                const label=this.mode==='PVP'?'ABATA 1 PILOTO':this.session.wave===3?'ABATES '+kills+'/31 • DERROTE O CHEFÃO':'ABATES '+kills+'/'+goal+' • WAVE '+this.session.wave;
+                const bw=Math.min(w-16,420),by=(w<=720||h<=500)?186:64;
+                ctx.save();ctx.fillStyle='rgba(6,21,37,.85)';ctx.fillRect((w-bw)/2,by,bw,30);
+                ctx.fillStyle='#ffe1a3';ctx.font='bold '+Math.min(14,Math.max(11,w*.03))+'px Arial';ctx.textAlign='center';
+                ctx.fillText(label,w/2,by+20,bw-14);ctx.restore();
+            }
             let hdg=(p.yaw*180/Math.PI)%360;if(hdg<0)hdg+=360;
             ctx.fillStyle='rgba(0,0,0,0.5)';ctx.fillRect(0,0,w,50);
             ctx.textAlign='center';ctx.fillStyle='#fff';ctx.font='bold 22px "Russo One", Arial';ctx.fillText(Math.floor(hdg)+'°',w/2,35);
@@ -1954,15 +2011,15 @@
                 ctx.fillText(`AQUECIMENTO: ${Math.floor(p.engineHeat)}%`, 20, 140);
             }
 
-            if (p.mach > 2.2) {
-                ctx.fillStyle='#ff0000'; ctx.font='bold '+Math.min(18,Math.max(11,w*.031))+'px Arial'; ctx.textAlign='center';
-                ctx.fillText("VELOCIDADE CRÍTICA", w/2, Math.max(68,h*.14),Math.max(90,w-30));
+            if (p.mach > 1.15) {
+                ctx.fillStyle='#ff0000'; ctx.font='bold '+Math.min(18,Math.max(12,w*.034))+'px Arial'; ctx.textAlign='center';
+                ctx.fillText("VELOCIDADE CRÍTICA", w/2, h*.32,Math.max(90,w-30));
             } else if (p.isStalling) {
-                ctx.fillStyle = (Math.floor(performance.now() / 150) % 2 === 0) ? "#ff0000" : "#fff"; 
-                ctx.textAlign = "center"; ctx.font = "bold "+Math.min(18,Math.max(10,w*.029))+"px Arial"; ctx.fillText("ESTOL • BAIXE O BICO", w/2, Math.max(85,h*.18),Math.max(100,w-30)); 
+                ctx.fillStyle = (Math.floor(performance.now() / 150) % 2 === 0) ? "#ff0000" : "#fff";
+                ctx.textAlign = "center"; ctx.font = "bold "+Math.min(18,Math.max(12,w*.034))+"px Arial"; ctx.fillText("ESTOL • BAIXE O BICO E ACELERE", w/2, h*.32,Math.max(100,w-30));
             }
 
-            const compact=w<=720||h<=500,rr=compact?36:65,rx=compact?46:w-82,ry=compact?140:220;
+            const compact=w<=720||h<=500,rr=compact?34:65,rx=compact?44:w-82,ry=compact?146:220;
             ctx.fillStyle='rgba(0,30,10,0.85)'; ctx.beginPath(); ctx.arc(rx,ry,rr,0,Math.PI*2); ctx.fill();
             ctx.strokeStyle='rgba(0,255,204,0.3)'; ctx.lineWidth=1;
             ctx.beginPath(); ctx.arc(rx,ry,rr*0.5,0,Math.PI*2); ctx.stroke();
@@ -2119,25 +2176,31 @@
         },
 
         _drawCalib: function(ctx,w,h){
-            let sc = Math.min(1, w / 600); 
-            
+            const controls=window.ArcadeControls?.mode==='controls';
             ctx.fillStyle='rgba(0,10,15,0.95)';ctx.fillRect(0,0,w,h);
-            ctx.strokeStyle='rgba(0,255,204,0.2)';ctx.lineWidth=2;ctx.strokeRect(50*sc,50*sc,w-100*sc,h-100*sc);
-            ctx.fillStyle='#00ffcc';ctx.textAlign='center';ctx.font=`bold ${30*sc}px "Russo One", Arial`;ctx.fillText('CALIBRAÇÃO DE VOO',w/2,h*0.3);
-            ctx.fillStyle='#fff';ctx.font=`bold ${20*sc}px Arial`;ctx.fillText(window.ArcadeControls?.mode==='controls'?'JOYSTICK À ESQUERDA • INICIAR PARA VOAR.':'POSICIONE AS DUAS MÃOS FRENTE À CÂMERA.',w/2,h*0.4,Math.max(130,w-28));
-            ctx.fillStyle='#f1c40f';ctx.font=`bold ${16*sc}px Arial`;ctx.fillText(window.ArcadeControls?.mode==='controls'?(this.isHelicopter()?'JOYSTICK GUIA • POTÊNCIA CONTROLA ALTITUDE • PAIRAR ESTABILIZA.':'ARRASTE NA DIAGONAL PARA CURVAR E SUBIR.'):'GIRE COMO UM VOLANTE PARA CURVAR. PUXE PARA SUBIR.',w/2,h*0.48,Math.max(130,w-28));
-            ctx.fillStyle='#ff5555';ctx.font=`bold ${16*sc}px Arial`;ctx.fillText(window.ArcadeControls?.mode==='controls'?'ATIRAR LIVRE • ◎ MÍSSIL COM TRAVA • ⚡ TURBO':this.flightOperation?.kind==='reporter'?'REPÓRTER: ERGA UMA MÃO PARA FOTOGRAFAR':'JUNTE AS MÃOS PARA ATIRAR • MÍSSIL COM TRAVA.',w/2,h*0.53,Math.max(130,w-28));
-            
-            let pct=1-(this.timer/5.0);
-            ctx.fillStyle='#111';ctx.fillRect(w/2-200*sc,h*0.65,400*sc,15*sc);
-            
-            if (this.pilot.active) {
-                ctx.fillStyle='#00ffcc';ctx.fillRect(w/2-200*sc,h*0.65,400*sc*pct,15*sc);
-                ctx.fillText(`MANTENHA A POSIÇÃO (${Math.ceil(this.timer)}s)`, w/2, h*0.75);
-            } else {
-                ctx.fillStyle='#ff0000';
-                ctx.fillText(window.ArcadeControls?.mode==='controls'?'CONFIRA OS COMANDOS E TOQUE EM INICIAR':'AGUARDANDO MÃOS NA CÂMERA...', w/2, h*0.75,Math.max(130,w-28));
-            }
+            ctx.strokeStyle='rgba(0,255,204,0.2)';ctx.lineWidth=2;ctx.strokeRect(14,14,w-28,h-28);
+            ctx.textAlign='center';
+            ctx.fillStyle='#00ffcc';ctx.font='bold '+Math.min(30,Math.max(20,w*.062))+'px "Russo One", Arial';
+            ctx.fillText('CALIBRAÇÃO DE VOO',w/2,h*0.26,w-36);
+            ctx.fillStyle='#fff';ctx.font='bold '+Math.min(19,Math.max(14,w*.042))+'px Arial';
+            ctx.fillText(controls?'JOYSTICK À ESQUERDA':'DUAS MÃOS FRENTE À CÂMERA',w/2,h*0.36,w-36);
+            ctx.fillStyle='#f1c40f';ctx.font='bold '+Math.min(16,Math.max(12,w*.036))+'px Arial';
+            ctx.fillText(controls?(this.isHelicopter()?'MANCHE GUIA • COLETIVO SOBE/DESCE':'MANCHE: CURVAR E SUBIR • + POT ACELERA'):'GIRE P/ CURVAR • PUXE P/ SUBIR',w/2,h*0.44,w-36);
+            ctx.fillStyle='#ff8a8a';
+            ctx.fillText(controls?'ATIRAR LIVRE • ◎ MÍSSIL COM TRAVA':this.flightOperation?.kind==='reporter'?'ERGA UMA MÃO PARA FOTOGRAFAR':'JUNTE AS MÃOS PARA ATIRAR',w/2,h*0.51,w-36);
+            const bw=Math.min(w-64,400);
+            let pct=Math.max(0,Math.min(1,1-(this.timer/2.5)));
+            ctx.fillStyle='#111';ctx.fillRect((w-bw)/2,h*0.60,bw,14);
+            if(!controls&&this.pilot.active){ctx.fillStyle='#00ffcc';ctx.fillRect((w-bw)/2,h*0.60,bw*pct,14);}
+            ctx.fillStyle='#fff';ctx.font='bold '+Math.min(16,Math.max(12,w*.036))+'px Arial';
+            ctx.fillText(controls?'TOQUE EM ▶ INICIAR PARA VOAR':this.pilot.active?'MANTENHA A POSIÇÃO ('+Math.max(1,Math.ceil(this.timer))+'s)':'AGUARDANDO MÃOS… OU PULE ABAIXO',w/2,h*0.68,w-36);
+            // Explicit skip pill (tap target handled in the touch handler).
+            const pw=Math.min(w-64,300),py=h*0.85;
+            ctx.fillStyle='rgba(20,60,90,.95)';ctx.strokeStyle='#8bd7ff';ctx.lineWidth=1.5;
+            if(ctx.roundRect){ctx.beginPath();ctx.roundRect((w-pw)/2,py-24,pw,48,14);ctx.fill();ctx.stroke();}
+            else{ctx.fillRect((w-pw)/2,py-24,pw,48);ctx.strokeRect((w-pw)/2,py-24,pw,48);}
+            ctx.fillStyle='#e8fbff';ctx.font='bold 15px Arial';
+            ctx.fillText(controls?'▶ INICIAR':'PULAR CALIBRAÇÃO ▸',w/2,py+5,pw-16);
         },
 
         _drawEnd: function(ctx,w,h){

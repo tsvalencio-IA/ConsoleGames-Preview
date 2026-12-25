@@ -12,13 +12,21 @@
     // -----------------------------------------------------------------
     const CONF = {
         TABLE_W: 1525, TABLE_L: 2740, TABLE_Y: 0, NET_H: 152, FLOOR_Y: 850,        
-        BALL_R: 35, GRAVITY: 1.2, BOUNCE_LOSS: 0.85, PADDLE_SCALE: 2.8, PADDLE_HITBOX: 450, SWING_FORCE: 5.0,    
+        BALL_R: 35, GRAVITY: 1.2, BOUNCE_LOSS: 0.85, PADDLE_SCALE: 2.8, PADDLE_HITBOX: 370, SWING_FORCE: 5.0,    
         CAM_X: 0, CAM_Y: -1500, CAM_Z: -3800, CAM_PITCH: 0.25, FOV: 900,           
         CALIB_TIME: 1500, HAND_SELECT_TIME: 1500 
     };
 
-    const AI_PROFILES = { 'PRO': { speed: 0.16, difficultyFactor: 0.80, baseSpeed: 0.16 } };
-    const aiProfile=forced=>{const d=forced||window.ArcadePlaySettings?.get().difficulty;return d==='easy'?{speed:.11,baseSpeed:.11,difficultyFactor:1.8}:d==='hard'?{speed:.19,baseSpeed:.19,difficultyFactor:.55}:{...AI_PROFILES.PRO};};
+    // AI is beatable by design: it commits to a read of the incoming ball with
+    // a human-sized error, corrects only once after a reaction delay, moves at
+    // a capped speed and can aim its return off the table under pressure.
+    // error/aimError are world units; maxSpeed is world units per 60fps frame.
+    const AI_PROFILES = {
+        easy:   { speed: 0.075, baseSpeed: 0.075, difficultyFactor: 1.8,  error: 520, aimError: 320, maxSpeed: 23, reaction: 15, swingCap: 95 },
+        normal: { speed: 0.105, baseSpeed: 0.105, difficultyFactor: 1.0,  error: 410, aimError: 230, maxSpeed: 31, reaction: 11, swingCap: 130 },
+        hard:   { speed: 0.14,  baseSpeed: 0.14,  difficultyFactor: 0.55, error: 330, aimError: 165, maxSpeed: 38, reaction: 9,  swingCap: 165 }
+    };
+    const aiProfile=forced=>{const d=forced||window.ArcadePlaySettings?.get().difficulty;return {...(AI_PROFILES[d]||AI_PROFILES.normal)};};
 
     // -----------------------------------------------------------------
     // 2. MATH CORE
@@ -46,7 +54,7 @@
     const Game = {
         state: 'MODE_SELECT', timer: 0, idleTimer: 0, endTimer: 0, serveTimeout: 0, pose: null, handedness: null, polyfillDone: false, hitstop: 0, 
         calibTimer: 0, calibHandCandidate: null, calib: { tlX: 0, tlY: 0, brX: 640, brY: 480 },
-        lastFrameTime: 0, activeAIProfile: JSON.parse(JSON.stringify(AI_PROFILES.PRO)), aiFrame: 0, aiRecalcCounter: 0, useMouse: false, mouseX: 320, mouseY: 240,
+        lastFrameTime: 0, activeAIProfile: {...AI_PROFILES.normal}, aiFrame: 0, aiRecalcCounter: 0, useMouse: false, mouseX: 320, mouseY: 240,
         get playerId(){return this.peerId||window.System?.playerId||'local';},
         networkNow(){return Date.now()+(this.serverClockOffset||0);},
         livePlayers(){return Object.keys(this.remotePlayersData||{}).filter(id=>!this.clockReady||id===this.playerId||this.networkNow()-Number(this.remotePlayersData[id].lastSeen||0)<15000).sort();},
@@ -59,7 +67,7 @@
 
         init: function(faseData) {
             this.currentFase=faseData||{id:'arcade'};
-            this.cleanup();this.peerId='';this.matchId='';this.lastSnapshot=null;this.serverClockOffset=0;this.clockReady=false;this.matchPlayers=[];this.state = 'MODE_SELECT'; this.handedness = null; this.useMouse = false; this.activeAIProfile = this.isOnline?JSON.parse(JSON.stringify(AI_PROFILES.PRO)):aiProfile(this.currentFase?.difficulty);
+            this.cleanup();this.peerId='';this.matchId='';this.lastSnapshot=null;this.serverClockOffset=0;this.clockReady=false;this.matchPlayers=[];this.state = 'MODE_SELECT'; this.handedness = null; this.useMouse = false; this.activeAIProfile = this.isOnline?{...AI_PROFILES.normal}:aiProfile(this.currentFase?.difficulty);
             this.lastFrameTime = performance.now(); this.racketSample=null;this.trackingLost=false;this.msgs = []; this.particles = []; this.loadCalib();
             if(window.System && window.System.msg) window.System.msg("THIAGUINHO WII - V15"); this.setupInput();
         },
@@ -73,7 +81,17 @@
             if(window.System && window.System.canvas) { window.System.canvas.onpointerdown=window.System.canvas.onpointermove=window.System.canvas.onpointerup=window.System.canvas.onpointercancel=window.System.canvas.onlostpointercapture=null;window.System.canvas.onclick = null; window.System.canvas.onmousemove = null; window.System.canvas.ontouchstart = null; window.System.canvas.ontouchmove = null; }
         },
 
-        addMsg: function(t, c) { if (!this.msgs) this.msgs = []; this.msgs.push({t, c, y: 300, a: 1.5, s: 1.0}); },
+        // One message at a time: a new one replaces the old instead of
+        // stacking identical banners over the table. Point/result messages
+        // (priority 2) always win; rally flavour (priority 0) never replaces
+        // a fresh point message.
+        addMsg: function(t, c, priority = 0) {
+            if (!this.msgs) this.msgs = [];
+            const current = this.msgs[0];
+            if (current && current.t === t) { current.age = 0; return; }
+            if (current && current.priority > priority && current.age < 45) return;
+            this.msgs = [{ t, c, age: 0, life: priority >= 2 ? 95 : 55, priority }];
+        },
         spawnParticles: function(x, y, z, count, color) {
             if (!this.particles) this.particles = [];
             for (let i = 0; i < count; i++) { this.particles.push({ x, y, z, vx: (Math.random()-0.5)*25, vy: (Math.random()-0.5)*25, vz: (Math.random()-0.5)*25, life: 1.0, c: color }); }
@@ -97,6 +115,16 @@
 
         loadCalib: function() { try { const s = localStorage.getItem('tennis_calib_v15'); if(s) { const data = JSON.parse(s); if(data.calib && Number.isFinite(data.calib.tlX)) this.calib = data.calib; if(data.hand) this.handedness = data.hand; } } catch(e) {} },
 
+        // Fullscreen toggle drawn on the mode select and as a corner button
+        // during play, so the option is visible instead of hidden in a menu.
+        toggleFullscreen: function() {
+            try {
+                if (document.fullscreenElement) document.exitFullscreen();
+                else document.documentElement.requestFullscreen?.();
+            } catch (e) { if (window.System?.msg) window.System.msg('TELA CHEIA INDISPONÍVEL NESTE APARELHO'); }
+        },
+        fullscreenZone: function(x, y, w, h) { return x >= w - 62 && y >= h - 62; },
+
         setupInput: function() {
             if(!window.System.canvas) return;
             const handlePointer = (e) => {
@@ -108,30 +136,36 @@
                     const canvas=window.System.canvas;
                     this.mouseX=MathCore.clamp((cx-rect.left)*(canvas.width/rect.width),0,canvas.width);
                     this.mouseY=MathCore.clamp((cy-rect.top)*(canvas.height/rect.height),0,canvas.height);
+                    if (e.pointerType) this.pointerType = e.pointerType;
                 }
             };
             const canvas=window.System.canvas;let racketPointer=null;
             canvas.ontouchstart=canvas.ontouchmove=null;canvas.onmousemove=null;
-            canvas.onpointerdown=e=>{if(racketPointer===null){racketPointer=e.pointerId;handlePointer(e);try{if(e.isTrusted)canvas.setPointerCapture(e.pointerId)}catch{}}else if(e.pointerId!==racketPointer&&this.useMouse&&this.state==='SERVE'&&this.server==='p1'){this.p1.vx=0;this.p1.vy=-100;this.executeAimAssistHit('p1',0,0,200);}if(e.cancelable)e.preventDefault();};
+            canvas.onpointerdown=e=>{handlePointer(e);if(this.state!=='MODE_SELECT'&&this.fullscreenZone(this.mouseX,this.mouseY,canvas.width,canvas.height)){if(e.cancelable)e.preventDefault();return;}if(racketPointer===null){racketPointer=e.pointerId;try{if(e.isTrusted)canvas.setPointerCapture(e.pointerId)}catch{}}else if(e.pointerId!==racketPointer&&this.useMouse&&this.state==='SERVE'&&this.server==='p1'){this.p1.vx=0;this.p1.vy=-60;this.executeAimAssistHit('p1',0,0,95);}if(e.cancelable)e.preventDefault();};
             canvas.onpointermove=e=>{if(e.pointerId===racketPointer||(e.pointerType==='mouse'&&racketPointer===null))handlePointer(e);};
             const release=e=>{if(e.pointerId===racketPointer)racketPointer=null;};canvas.onpointerup=canvas.onpointercancel=canvas.onlostpointercapture=release;
             window.System.canvas.onclick = (e) => {
-                const h = window.System.canvas.height; const rect = window.System.canvas.getBoundingClientRect();
-                let cy = e.clientY; if (e.touches && e.touches.length > 0) cy = e.touches[0].clientY; const my = (cy - rect.top) * (window.System.canvas.height / Math.max(1,rect.height));
+                const w = window.System.canvas.width, h = window.System.canvas.height; const rect = window.System.canvas.getBoundingClientRect();
+                let cx = e.clientX, cy = e.clientY; if (e.touches && e.touches.length > 0) { cx = e.touches[0].clientX; cy = e.touches[0].clientY; }
+                const mx = (cx - rect.left) * (w / Math.max(1,rect.width));
+                const my = (cy - rect.top) * (h / Math.max(1,rect.height));
 
                 if (this.state === 'MODE_SELECT') {
-                    if (my >= h * 0.25 && my <= h * 0.25 + 50) { this.requestCameraMode(false); } 
-                    else if (my >= h * 0.40 && my <= h * 0.40 + 50) { this.isOnline = false; this.useMouse = true; this.handedness = 'right'; this.startGame(); } 
-                    else if (my >= h * 0.55 && my <= h * 0.55 + 50) { if (!window.DB) { window.System.msg('ENTRE NA CONTA PARA JOGAR ONLINE'); return; } this.requestCameraMode(true); }
-                    else if (my >= h * 0.70 && my <= h * 0.70 + 50) { this.isOnline = !!window.DB; this.useMouse = true; this.handedness = 'right'; if (!this.isOnline) { if(window.System.msg) window.System.msg("ENTRE NA CONTA PARA JOGAR ONLINE"); return; } this.connectMultiplayer(); }
+                    const rows = [0.22, 0.36, 0.50, 0.64, 0.78];
+                    if (my >= h * rows[0] && my <= h * rows[0] + 50) { this.requestCameraMode(false); }
+                    else if (my >= h * rows[1] && my <= h * rows[1] + 50) { this.isOnline = false; this.useMouse = true; this.handedness = 'right'; this.startGame(); }
+                    else if (my >= h * rows[2] && my <= h * rows[2] + 50) { if (!window.DB) { window.System.msg('ENTRE NA CONTA PARA JOGAR ONLINE'); return; } this.requestCameraMode(true); }
+                    else if (my >= h * rows[3] && my <= h * rows[3] + 50) { this.isOnline = !!window.DB; this.useMouse = true; this.handedness = 'right'; if (!this.isOnline) { if(window.System.msg) window.System.msg("ENTRE NA CONTA PARA JOGAR ONLINE"); return; } this.connectMultiplayer(); }
+                    else if (my >= h * rows[4] && my <= h * rows[4] + 50) { this.toggleFullscreen(); }
                     this.calibTimer = 0; this.sfx('click');
-                } 
+                }
+                else if (this.fullscreenZone(mx, my, w, h)) { this.toggleFullscreen(); this.sfx('click'); }
                 else if (this.state.startsWith('CALIB')) {
                     // Do not silently switch away from camera just because a user
                     // touches the screen while calibrating. Camera mode requires
                     // actual wrist tracking until the two corners are confirmed.
                 }
-                else if (this.state === 'SERVE' && this.useMouse && this.server === 'p1') { this.p1.vx = 0; this.p1.vy = -100; this.executeAimAssistHit('p1', 0, 0, 200); }
+                else if (this.state === 'SERVE' && this.useMouse && this.server === 'p1') { this.p1.vx = 0; this.p1.vy = -60; this.executeAimAssistHit('p1', 0, 0, 95); }
                 else if(this.state==='LOBBY'){if(this.startOnlineMatch())this.sfx('coin');}
                 else if(this.state==='END'){if(this.isOnline){this.state='LOBBY';this.isHost&&this.networkWrite(()=>this.roomRef.child('snapshot').remove());}else this.init(this.currentFase);}
             };
@@ -168,7 +202,7 @@
             const op=this.remotePlayersData[opponent];this.opponentId=opponent;
             if(op){this.p2.x=-Number(op.x||0);this.p2.y=Number(op.y??-200);this.p2.vx=-Number(op.vx||0);this.p2.vy=Number(op.vy||0);this.remoteUsesMouse=!!op.useMouse;}
             if(this.matchId&&this.matchPlayers.some(id=>!ids.includes(id))){
-                this.matchId='';this.matchPlayers=[];this.state='LOBBY';this.ball.active=false;this.addMsg('OPONENTE DESCONECTOU • AGUARDANDO NOVA PARTIDA','#f1c40f');
+                this.matchId='';this.matchPlayers=[];this.state='LOBBY';this.ball.active=false;this.addMsg('OPONENTE DESCONECTOU','#f1c40f',2);
                 if(this.isHost)this.networkWrite(()=>ref.child('snapshot').remove());
             }else if(this.isHost&&!wasHost&&this.lastSnapshot){this.matchId='';this.matchPlayers=[];this.state='LOBBY';this.networkWrite(()=>ref.child('snapshot').remove());}
             if(this.isHost&&this.state==='SERVE'&&this.server==='p2'&&op?.serve?.matchId===this.matchId&&op.serve.round===this.roundId&&this.servedIntent?.[opponent]!==op.serve.id){
@@ -213,8 +247,8 @@
 
         startGame: function() {
             if (this.roundTimeout) { clearTimeout(this.roundTimeout); this.roundTimeout = null; }
-            this.roundId=0;this.state='STARTING';this.score={p1:0,p2:0};this.server='p1';this.physicsAccumulator=0;this.matchBestRally=0;this.resultRecorded=false;this.matchReward=null;
-            this.activeAIProfile = this.isOnline?JSON.parse(JSON.stringify(AI_PROFILES.PRO)):aiProfile(this.currentFase?.difficulty); this.resetRound();
+            this.roundId=0;this.state='STARTING';if(window.System?.canvas){this.mouseX=window.System.canvas.width/2;this.mouseY=window.System.canvas.height*0.72;this.p1.prevX=null;this.p1.prevY=null;this.p1.vx=0;this.p1.vy=0;}this.score={p1:0,p2:0};this.server='p1';this.physicsAccumulator=0;this.matchBestRally=0;this.resultRecorded=false;this.matchReward=null;
+            this.activeAIProfile = this.isOnline?{...AI_PROFILES.normal}:aiProfile(this.currentFase?.difficulty); this.resetRound();
         },
 
         updateCameraAdapter: function(w, h) {
@@ -290,6 +324,51 @@
             }
         },
 
+        // Inverse of MathCore.project for the player's fixed paddle plane:
+        // given a desired screen position, return the world x/y that puts the
+        // paddle centre exactly there. This is what makes the paddle follow
+        // the finger/mouse 1:1 instead of living in a narrow band of the
+        // screen while the finger travels the whole display.
+        screenToPaddle: function(sx, sy, w, h, z = -CONF.TABLE_L/2 - 250) {
+            const cz = z - CONF.CAM_Z;
+            const cosP = Math.cos(CONF.CAM_PITCH), sinP = Math.sin(CONF.CAM_PITCH);
+            const v = sy - h/2;
+            const denom = CONF.FOV * cosP - v * sinP;
+            if (Math.abs(denom) < 1) return null;
+            const cy = cz * (v * cosP + CONF.FOV * sinP) / denom;
+            const rz = cy * sinP + cz * cosP;
+            if (!(rz > 10)) return null;
+            const s = CONF.FOV / rz;
+            return { x: (sx - w/2) / s, y: cy + CONF.CAM_Y, s };
+        },
+        // Keep the whole paddle (face + handle) inside the screen and inside
+        // the playable band, whatever the input source. Two passes because
+        // the drawn size depends on the projected depth.
+        clampPaddleToScreen: function(w, h) {
+            // Playable world band folded into the screen clamp: never below
+            // the floor or lost in the sky (a serve tapped from the bottom
+            // of the screen still plays), and the whole paddle stays visible.
+            this.p1.x = MathCore.clamp(this.p1.x, -1150, 1150);
+            this.p1.y = MathCore.clamp(this.p1.y, -950, 380);
+            for (let pass = 0; pass < 3; pass++) {
+                const pos = MathCore.project(this.p1.x, this.p1.y, this.p1.z, w, h);
+                if (!pos.visible) return;
+                const scale = pos.s * CONF.PADDLE_SCALE;
+                const rx = 52 * scale, top = 57 * scale, bottom = 80 * scale, margin = 6;
+                const cx = MathCore.clamp(pos.x, rx + margin, Math.max(rx + margin, w - rx - margin));
+                const yTop = MathCore.project(this.p1.x, -950, this.p1.z, w, h).y;
+                const yBottom = MathCore.project(this.p1.x, 380, this.p1.z, w, h).y;
+                const cyMin = Math.max(top + margin, h * 0.38, yTop);
+                const cyMax = Math.max(cyMin, Math.min(h - bottom - margin, yBottom));
+                const cy = MathCore.clamp(pos.y, cyMin, cyMax);
+                if (Math.abs(cx - pos.x) < 0.5 && Math.abs(cy - pos.y) < 0.5) break;
+                const target = this.screenToPaddle(cx, cy, w, h, this.p1.z);
+                if (!target) return;
+                this.p1.x = MathCore.clamp(target.x, -1150, 1150);
+                this.p1.y = MathCore.clamp(target.y, -950, 380);
+            }
+        },
+
         processPose: function(pose, w, h) {
             // Camera adapters may return an array of detections, an array
             // of landmarks or the established {keypoints} object.
@@ -311,13 +390,25 @@
             const mappedY=(point)=>480*(unitCoords?Number(point.y):Number(point.y)/videoH);
             const racketScale=MathCore.project(0,-200,-CONF.TABLE_L/2-300,w,h).s||1,visibleRange=Math.min(CONF.TABLE_W*1.2,Math.max(CONF.TABLE_W*.55,(w/2-32)/racketScale));
             if (this.useMouse) {
-                let nx = MathCore.clamp(.5+(this.mouseX / w-.5)*settings.sensitivity, 0, 1); let ny = MathCore.clamp(this.mouseY / h, 0, 1);
-                const targetX = MathCore.lerp(-visibleRange,visibleRange,nx); const targetY = MathCore.lerp(-200, 300, ny);
-                const pointerSmooth=1-Math.pow(.15,poseDt/16.67);
-                this.p1.x = MathCore.lerp(this.p1.x || 0, targetX, pointerSmooth); this.p1.y = MathCore.lerp(this.p1.y || -200, targetY, pointerSmooth); this.p1.z = -CONF.TABLE_L/2 - 250;
+                // 1:1 tracking: the paddle centre goes where the pointer is
+                // (touch gets a small lift so the finger does not hide the
+                // paddle), with sensitivity applied around the screen centre
+                // and the whole paddle clamped inside the playable area.
+                // No smoothing lag on position; only the swing velocity is
+                // lightly filtered so touch jitter cannot fake a smash.
+                const lift = this.pointerType === 'touch' ? Math.min(72, h * 0.09) : 0;
+                const sx = w/2 + (this.mouseX - w/2) * settings.sensitivity;
+                const sy = h/2 + (this.mouseY - lift - h/2) * settings.sensitivity;
+                this.p1.z = -CONF.TABLE_L/2 - 250;
+                const target = this.screenToPaddle(sx, sy, w, h, this.p1.z);
+                if (target) { this.p1.x = target.x; this.p1.y = target.y; }
+                this.clampPaddleToScreen(w, h);
                 this.p1.elbowX = this.p1.x + 100; this.p1.elbowY = this.p1.y + 300;
                 let calcVX = this.p1.x - (Number.isFinite(this.p1.prevX) ? this.p1.prevX : this.p1.x); let calcVY = this.p1.y - (Number.isFinite(this.p1.prevY) ? this.p1.prevY : this.p1.y);
-                this.p1.vx = MathCore.clamp(Number.isFinite(calcVX)?calcVX*velocityScale:0,-300,300);this.p1.vy=MathCore.clamp(Number.isFinite(calcVY)?calcVY*velocityScale:0,-300,300);
+                const rawVX = MathCore.clamp(Number.isFinite(calcVX)?calcVX*velocityScale:0,-280,280);
+                const rawVY = MathCore.clamp(Number.isFinite(calcVY)?calcVY*velocityScale:0,-280,280);
+                this.p1.vx = MathCore.lerp(Number.isFinite(this.p1.vx)?this.p1.vx:0, rawVX, 0.55);
+                this.p1.vy = MathCore.lerp(Number.isFinite(this.p1.vy)?this.p1.vy:0, rawVY, 0.55);
                 this.p1.prevX = this.p1.x; this.p1.prevY = this.p1.y;
                 return;
             }
@@ -363,7 +454,8 @@
                     const response=reset?1:1-Math.exp(-2*Math.PI*cutoff*poseDt/1000);
                     this.p1.x = MathCore.lerp(Number.isFinite(this.p1.x)?this.p1.x:0,targetX,response);
                     this.p1.y = MathCore.lerp(Number.isFinite(this.p1.y)?this.p1.y:-200,targetY,response);
-                    this.p1.z = -CONF.TABLE_L/2 - 300; 
+                    this.p1.z = -CONF.TABLE_L/2 - 300;
+                    this.clampPaddleToScreen(w, h);
 
                     if (elbow) {
                         let nex = MathCore.clamp((mappedX(elbow) - minX) / rangeX, -0.5, 1.5); let ney = MathCore.clamp((mappedY(elbow) - minY) / rangeY, -0.5, 1.5);
@@ -395,51 +487,79 @@
         executeAimAssistHit: function(who, offX=0, offY=0, handSpeed=0) {
             if(this.isOnline&&!this.isHost){if(who==='p1'&&this.state==='SERVE'&&this.server==='p1'&&this.roomRef)this.networkWrite(()=>this.roomRef.child('players/'+this.playerId+'/serve').set({id:this.playerId+'_'+this.networkNow(),matchId:this.matchId,round:this.roundId,speed:MathCore.clamp(handSpeed,0,400)}));return;}
             const isP1 = who === 'p1'; const paddle = isP1 ? this.p1 : this.p2;
+            if (this.state === 'SERVE' && this.server === who) {
+                this.ball.x = paddle.x;
+                this.ball.y = MathCore.clamp(paddle.y - 50, -700, 300);
+                this.ball.z = isP1 ? paddle.z + 50 : CONF.TABLE_L/2 + 100;
+            }
             let velX = Number.isFinite(paddle.vx) ? paddle.vx : 0; 
             let velY = this.isOnline?Number(paddle.vy)||0:isP1 ? (Number.isFinite(paddle.vy) ? paddle.vy : 0) : (Number.isFinite(paddle.vz) ? paddle.vz * 0.15 : 0);
-            let safeSpeed = (isP1?this.useMouse:this.isOnline&&this.remoteUsesMouse) ? Math.max(200, handSpeed * 3) : MathCore.clamp(handSpeed, 0, 400);
+            // Swing is the real paddle speed, on one scale for every input.
+            // (Before, mouse hits were forced to at least 240, so EVERY touch
+            // return was a "SUPER CORTADA" crossing the table in ~12 frames.)
+            let swing = MathCore.clamp(Number.isFinite(handSpeed) ? handSpeed : 0, 0, 280);
+            if (!isP1 && !this.isOnline) swing = Math.min(swing, this.activeAIProfile.swingCap + Math.min(40, this.rallyCount * 2));
 
-            let rallyMultiplier = Math.min(2.5, 1.0 + (this.rallyCount * 0.12));
-            let force = MathCore.clamp(80 + (safeSpeed * 0.4), 80, 250) * rallyMultiplier; 
-            
-            let isSmash = force > 180 && safeSpeed > 100;
-            let isBlock = safeSpeed < 20 && !this.useMouse; 
+            // Gradual acceleration: a long rally gets faster, but the ball
+            // never becomes unreactable (floor of 24 frames to cross).
+            const rallyFactor = 1 + Math.min(this.rallyCount, 24) * 0.016;
+            let force = 70 + swing * 0.55;
 
-            if (isSmash) { force *= 1.2; this.shake = 15; this.flash = 0.3; this.hitstop = 30; if(isP1) this.addMsg(safeSpeed > 200 ? "SUPER CORTADA!" : "CORTADA!", "#ff4500"); } 
-            else if (isBlock) { force = 50; if(isP1) this.addMsg("DEFESA", "#aaa"); this.shake = 1; } 
-            else { this.shake = 4; }
+            const isSmash = swing >= 175 && (this.ball.y < -180 || swing >= 225);
+            const isBlock = swing < 18 && !this.useMouse;
+
+            if (isSmash) { force *= 1.2; this.shake = 12; this.flash = 0.25; this.hitstop = 24; if(isP1) this.addMsg(swing >= 235 ? "SUPER CORTADA!" : "CORTADA!", "#ff6a2a"); }
+            else if (isBlock) { force = 50; if(isP1) this.addMsg("DEFESA", "#c8ddeb"); this.shake = 1; }
+            else { this.shake = 3; }
 
             this.playHitSound(force, this.rallyCount); this.ball.active = true; this.ball.lastHitBy = who;
 
             let targetZ = isP1 ? (CONF.TABLE_L/2 - 200) : (-CONF.TABLE_L/2 + 200);
-            let impactFactor = MathCore.clamp(offX / (CONF.PADDLE_HITBOX * 0.5), -1.0, 1.0); 
-            let targetX = (impactFactor * (CONF.TABLE_W * 0.4)) + (velX * 1.5); 
-            targetX = MathCore.clamp(targetX, -CONF.TABLE_W/2 + 100, CONF.TABLE_W/2 - 100); 
+            // Rebound follows the contact point: edge of the paddle sends the
+            // ball to that side, centre sends it straight; paddle motion adds
+            // a measured amount of angle instead of saturating to the corner.
+            let impactFactor = MathCore.clamp(offX / (CONF.PADDLE_HITBOX * 0.72), -1.0, 1.0);
+            let targetX = (impactFactor * (CONF.TABLE_W * 0.42)) + (MathCore.clamp(velX, -120, 120) * 0.55);
+            if (!isP1 && !this.isOnline) {
+                // The CPU aims with human error that grows with the pressure of
+                // the incoming ball, so it can miss the table like a person.
+                const pressure = 0.55 + Math.min(1, Math.abs(this.ball.vz) / 130) * 0.75 + Math.min(this.rallyCount, 15) * 0.02;
+                let aimError = (Math.random() * 2 - 1) * this.activeAIProfile.aimError * pressure;
+                if (Math.random() < 0.12) aimError *= 1.8;
+                targetX = MathCore.clamp(targetX + aimError, -CONF.TABLE_W/2 - 230, CONF.TABLE_W/2 + 230);
+            } else {
+                targetX = MathCore.clamp(targetX, -CONF.TABLE_W/2 + 70, CONF.TABLE_W/2 - 70);
+            }
 
+            // Contact height shapes the shot: hitting above the paddle centre
+            // is flatter/faster, below it lifts a slower, safer arc.
+            const contactFactor = MathCore.clamp(1 + offY / 1100, 0.9, 1.14);
             let timeToReach;
-            if (isBlock) timeToReach = 80; else timeToReach = MathCore.lerp(60, 15, safeSpeed / 400) / rallyMultiplier;
-            if (isSmash) timeToReach = Math.min(15, timeToReach); timeToReach = Math.max(12, timeToReach); 
+            if (isBlock) timeToReach = 72;
+            else timeToReach = MathCore.lerp(54, 30, swing / 280) * contactFactor / rallyFactor;
+            if (isSmash) timeToReach = Math.min(27, timeToReach);
+            timeToReach = Math.max(24, timeToReach);
 
             let dx = targetX - this.ball.x; let dz = targetZ - this.ball.z; let dy = CONF.TABLE_Y - this.ball.y;
 
             this.ball.vx = dx / timeToReach; this.ball.vz = dz / timeToReach; this.ball.vy = (dy - (0.5 * CONF.GRAVITY * timeToReach * timeToReach)) / timeToReach;
 
             let timeToNet = Math.abs((0 - this.ball.z) / this.ball.vz);
-            if (timeToNet > 0 && timeToNet < timeToReach) { let yAtNet = this.ball.y + (this.ball.vy * timeToNet) + (0.5 * CONF.GRAVITY * timeToNet * timeToNet); if (yAtNet > -(CONF.NET_H + 20)) { this.ball.vy -= 15; } }
+            if (timeToNet > 0 && timeToNet < timeToReach) { let yAtNet = this.ball.y + (this.ball.vy * timeToNet) + (0.5 * CONF.GRAVITY * timeToNet * timeToNet); if (yAtNet > -(CONF.NET_H + 20)) { this.ball.vy -= 10; } }
 
             if (velY < -80 && isP1 && !isBlock && !this.useMouse) {
-                timeToReach *= 1.8; this.ball.vx = dx / timeToReach; this.ball.vz = dz / timeToReach; this.ball.vy = (dy - (0.5 * CONF.GRAVITY * timeToReach * timeToReach)) / timeToReach; if(isP1) this.addMsg("BALÃO!", "#f1c40f");
+                timeToReach *= 1.6; this.ball.vx = dx / timeToReach; this.ball.vz = dz / timeToReach; this.ball.vy = (dy - (0.5 * CONF.GRAVITY * timeToReach * timeToReach)) / timeToReach; if(isP1) this.addMsg("BALÃO!", "#f1c40f");
             }
 
-            // --- INJEÇÃO 20/10: CÁLCULO DE EFEITO (MAGNUS) ---
-            this.ball.spinY = velX * 0.8; 
-            this.ball.spinX = velY * 0.8;
-            // -------------------------------------------------
+            // Spin (Magnus), capped so curve cannot defeat the aim or bend
+            // the ball into an impossible trajectory.
+            this.ball.spinY = MathCore.clamp(velX * 0.22, -55, 55);
+            this.ball.spinX = MathCore.clamp(velY * 0.22, -55, 55);
 
             this.lastHitter = who; this.ball.bounceCount = 0; this.rallyCount++; this.state = 'RALLY';
             
             // --- INJEÇÃO 20/10: REAÇÃO DA TORCIDA ---
-            if (this.rallyCount === 10) { this.addMsg("TORCIDA À LOUCURA!", "#f1c40f"); this.playHitSound(800, 20); if(window.Gfx) window.Gfx.shakeScreen(10); }
+            if (this.rallyCount === 10) { this.addMsg("TORCIDA À LOUCURA!", "#f1c40f", 1); this.playHitSound(800, 20); if(window.Gfx) window.Gfx.shakeScreen(10); }
             // ----------------------------------------
 
             let pColor = isSmash ? '#ff4500' : (isP1 ? '#e74c3c' : '#3498db');
@@ -465,7 +585,7 @@
             for(let s=0; s<steps; s++) {
                 const previousY = b.y;
                 // --- INJEÇÃO 20/10: APLICAR EFEITO (MAGNUS) ---
-                b.vx += (b.spinY || 0) * 0.003; b.vy += (b.spinX || 0) * 0.003;
+                b.vx += (b.spinY || 0) * 0.0012; b.vy += (b.spinX || 0) * 0.0012;
                 b.spinY *= 0.99; b.spinX *= 0.99;
                 // ----------------------------------------------
                 b.x += b.vx / steps; b.y += b.vy / steps; b.z += b.vz / steps;
@@ -495,7 +615,7 @@
             if (this.ball.vz < 0 && this.ball.lastHitBy !== 'p1') {
                 if (this.ball.z < this.p1.z + 400 && this.ball.z > this.p1.z - 200) {
                     let dx = this.ball.x - this.p1.x; let dy = this.ball.y - this.p1.y; let speed = Math.sqrt(this.p1.vx**2 + this.p1.vy**2);
-                    if (Math.sqrt(dx*dx + dy*dy) < CONF.PADDLE_HITBOX) { this.executeAimAssistHit('p1', dx, dy, speed + 50); }
+                    if (Math.sqrt(dx*dx + dy*dy) < CONF.PADDLE_HITBOX) { this.executeAimAssistHit('p1', dx, dy, speed + 25); }
                 }
             }
         },
@@ -504,15 +624,14 @@
             if (this.ball.vz < 0 && this.ball.lastHitBy !== 'p1') {
                 if (this.ball.z < this.p1.z + 400 && this.ball.z > this.p1.z - 200) {
                     let dx = this.ball.x - this.p1.x; let dy = this.ball.y - this.p1.y; let dist = Math.sqrt(dx*dx + dy*dy); let handSpeed = Math.sqrt(this.p1.vx**2 + this.p1.vy**2);
-                    if (this.useMouse) { if (dist < CONF.PADDLE_HITBOX) this.executeAimAssistHit('p1', dx, dy, handSpeed + 80); } 
+                    if (this.useMouse) { if (dist < CONF.PADDLE_HITBOX) this.executeAimAssistHit('p1', dx, dy, handSpeed + 25); } 
                     else { if (handSpeed > 25 && dist < CONF.PADDLE_HITBOX * 1.5) { this.executeAimAssistHit('p1', dx, dy, handSpeed); } else if (dist < CONF.PADDLE_HITBOX * 0.4) { this.executeAimAssistHit('p1', dx, dy, 5); } }
                 }
             }
             if (this.ball.vz > 0 && this.ball.lastHitBy !== 'p2') {
                 if (this.ball.z > this.p2.z - 400 && this.ball.z < this.p2.z + 200) {
                     let dx = this.ball.x - this.p2.x; let dy = this.ball.y - this.p2.y;
-                    if(!this.isOnline&&this.ball.y<this.p2.y-400){if(Math.random()<.90)return;}
-                    const speed=Math.hypot(this.p2.vx||0,this.p2.vy||0);if(this.isOnline){const dist=Math.hypot(dx,dy);if(this.remoteUsesMouse&&dist<CONF.PADDLE_HITBOX)this.executeAimAssistHit('p2',dx,dy,speed+80);else if(!this.remoteUsesMouse&&((speed>25&&dist<CONF.PADDLE_HITBOX*1.5)||dist<CONF.PADDLE_HITBOX*.4))this.executeAimAssistHit('p2',dx,dy,speed>25?speed:5);}else if(Math.hypot(dx,dy)<CONF.PADDLE_HITBOX*.8)this.executeAimAssistHit('p2',dx,dy,40+Math.random()*80+this.rallyCount*5);
+                    const speed=Math.hypot(this.p2.vx||0,this.p2.vy||0);if(this.isOnline){const dist=Math.hypot(dx,dy);if(this.remoteUsesMouse&&dist<CONF.PADDLE_HITBOX)this.executeAimAssistHit('p2',dx,dy,speed+25);else if(!this.remoteUsesMouse&&((speed>25&&dist<CONF.PADDLE_HITBOX*1.5)||dist<CONF.PADDLE_HITBOX*.4))this.executeAimAssistHit('p2',dx,dy,speed>25?speed:5);}else if(Math.hypot(dx,dy)<CONF.PADDLE_HITBOX*.8)this.executeAimAssistHit('p2',dx,dy,35+Math.random()*55+this.rallyCount*3);
                 }
             }
         },
@@ -523,41 +642,71 @@
                 if (this.server === 'p1') { this.ball.x = Number.isFinite(this.p1.x) ? this.p1.x : 0; this.ball.y = Number.isFinite(this.p1.y) ? this.p1.y - 50 : -200; this.ball.z = Number.isFinite(this.p1.z) ? this.p1.z + 50 : -CONF.TABLE_L/2 - 150; } 
                 else { this.ball.x = Number.isFinite(this.p2.x) ? this.p2.x : 0; this.ball.y = -200; this.ball.z = CONF.TABLE_L/2 + 100; }
                 if (this.serveTimeout > 4000) {
-                    if (this.server === 'p1') { this.addMsg("SAQUE AUTOMÁTICO", "#fff"); this.executeAimAssistHit('p1', 0, 0, 100); } 
-                    else { if (!this.isOnline || this.isHost) this.executeAimAssistHit('p2', 0, 0, 80); }
+                    if (this.server === 'p1') { this.addMsg("SAQUE AUTOMÁTICO", "#fff", 1); this.executeAimAssistHit('p1', 0, 0, 90); } 
+                    else { if (!this.isOnline || this.isHost) this.executeAimAssistHit('p2', 0, 0, 70); }
                     this.serveTimeout = 0;
                 }
             }
         },
 
-        calculateAITarget: function() {
-            if (this.isOnline && !this.isHost) return; 
+        // The CPU reads the incoming ball once, with a human-sized error that
+        // grows with ball speed and rally pressure, then makes a single late
+        // correction after its reaction delay. It no longer re-reads the ball
+        // every 4 frames, which used to erase its error and make it perfect.
+        calculateAITarget: function(correction = false) {
+            if (this.isOnline && !this.isHost) return;
             let predX = MathCore.predictX(this.ball, this.p2.z); let predY = MathCore.predictY(this.ball, this.p2.z);
             if (!Number.isFinite(predX)) predX = 0; if (!Number.isFinite(predY)) predY = -200;
-            const baseError = 60; const speedFactor = Math.min(1, Math.abs(this.ball.vx) / 30);
-            const humanErrorX = baseError * this.activeAIProfile.difficultyFactor * speedFactor; const humanErrorY = 50 * this.activeAIProfile.difficultyFactor * speedFactor;
-            this.p2.targetX = predX + (Math.random() - 0.5) * humanErrorX; this.p2.targetY = predY + (Math.random() - 0.5) * humanErrorY; 
+            const profile = this.activeAIProfile;
+            const pressure = 0.55 + Math.min(1, Math.abs(this.ball.vz) / 120) * 0.8 + Math.min(this.rallyCount, 15) * 0.025;
+            let errorScale = (correction ? 0.7 : 1) * pressure;
+            if (!correction && Math.random() < 0.15) errorScale *= 1.9; // occasional bad read
+            const errX = (Math.random() * 2 - 1) * profile.error * errorScale;
+            const errY = (Math.random() * 2 - 1) * profile.error * 0.55 * errorScale;
+            this.p2.targetX = MathCore.clamp(predX + errX, -CONF.TABLE_W/2 - 320, CONF.TABLE_W/2 + 320);
+            this.p2.targetY = MathCore.clamp(predY + errY, -650, 0);
+            if (!correction) { this.aiRecalcCounter = 0; this.aiCorrected = false; this.aiWait = profile.reaction; }
         },
 
         updateAI: function() {
-            if (this.isOnline) return; 
-            if (this.state === 'RALLY' && this.ball.vz > 0) { this.aiRecalcCounter++; if (this.aiRecalcCounter >= 4) { this.calculateAITarget(); this.aiRecalcCounter = 0; } }
-            this.aiFrame++; if (this.aiFrame % 2 !== 0) return;
-            const ai = this.p2; let maxSpeedX = 45; let maxSpeedY = 35;
-            let dx = (ai.targetX || 0) - ai.x; let dy = (ai.targetY || -200) - ai.y; let dist = Math.sqrt(dx*dx + dy*dy);
-            if (dist > 0) { let moveSpeed = Math.min(dist * this.activeAIProfile.speed, maxSpeedX); ai.vx = (dx / dist) * moveSpeed; ai.vy = Math.min((dy / dist) * moveSpeed, maxSpeedY); } else { ai.vx = 0; ai.vy = 0; }
+            if (this.isOnline) return;
+            if (this.state === 'RALLY' && this.ball.vz > 0 && !this.aiCorrected) {
+                this.aiRecalcCounter++;
+                if (this.aiRecalcCounter >= this.activeAIProfile.reaction) { this.calculateAITarget(true); this.aiCorrected = true; }
+            }
+            const ai = this.p2;
+            const profile = this.activeAIProfile;
+            // Reaction time: before starting toward the read, the CPU only
+            // recovers toward centre. A placed ball can beat it on travel.
+            if (this.state === 'RALLY' && this.ball.vz > 0 && this.aiWait > 0) {
+                this.aiWait--;
+                const recover = Math.sign(0 - ai.x) * Math.min(Math.abs(ai.x), profile.maxSpeed * 0.35);
+                ai.vx = recover; ai.vy = Math.sign(-200 - ai.y) * Math.min(Math.abs(-200 - ai.y), profile.maxSpeed * 0.35);
+                ai.x += ai.vx; ai.y += ai.vy;
+                return;
+            }
+            // Capped travel speed, scaled by the mild in-match adaptation.
+            const maxSpeed = profile.maxSpeed * (profile.speed / profile.baseSpeed);
+            let dx = (ai.targetX || 0) - ai.x; let dy = (ai.targetY || -200) - ai.y; let dist = Math.hypot(dx, dy);
+            if (dist > 1) {
+                // Proportional approach (fast when far, settles when close),
+                // never above the cap: a well-placed ball can beat it.
+                const moveSpeed = Math.min(dist * profile.speed * 1.6, maxSpeed, dist);
+                ai.vx = (dx / dist) * moveSpeed; ai.vy = (dy / dist) * moveSpeed;
+            } else { ai.vx = 0; ai.vy = 0; }
             ai.x += ai.vx; ai.y += ai.vy;
-            if (ai.y < -650) ai.y = -650; if (ai.y > 0) ai.y = 0; 
+            ai.x = MathCore.clamp(ai.x, -CONF.TABLE_W/2 - 380, CONF.TABLE_W/2 + 380);
+            ai.y = MathCore.clamp(ai.y, -650, 0);
             if (this.ball.vz < 0) { ai.targetX = 0; ai.targetY = -200; }
         },
 
         scorePoint: function(winner, txt) {
             if (this.state !== 'RALLY') return; 
-            this.score[winner]++; this.addMsg(txt, winner === 'p1' ? "#0f0" : "#f00"); this.sfx(winner === 'p1' ? 'coin' : 'error');
+            this.score[winner]++; this.addMsg(txt, winner === 'p1' ? "#2ecc71" : "#ff5b4d", 2); this.sfx(winner === 'p1' ? 'coin' : 'error');
             this.matchBestRally=Math.max(this.matchBestRally||0,this.rallyCount);
             this.ball.active = false; this.rallyCount = 0;
-            if (winner === 'p2') this.activeAIProfile.speed = Math.min(this.activeAIProfile.speed * 1.02, this.activeAIProfile.baseSpeed * 1.5);
-            else this.activeAIProfile.speed = Math.max(this.activeAIProfile.speed * 0.99, this.activeAIProfile.baseSpeed);
+            if (winner === 'p2') this.activeAIProfile.speed = Math.min(this.activeAIProfile.speed * 1.02, this.activeAIProfile.baseSpeed * 1.25);
+            else this.activeAIProfile.speed = Math.max(this.activeAIProfile.speed * 0.985, this.activeAIProfile.baseSpeed * 0.9);
             if ((this.score.p1>=11||this.score.p2>=11)&&Math.abs(this.score.p1-this.score.p2)>=2){this.state='END_WAIT';this.endTimer=0;this.recordResult();}
             else{const total=this.score.p1+this.score.p2;this.server=(this.score.p1>=10&&this.score.p2>=10?total%2:Math.floor(total/2)%2)?'p2':'p1';this.resetRound();}
         },
@@ -567,7 +716,7 @@
         resetRound: function() {
             this.roundId=(this.roundId||0)+1;this.state = 'IDLE'; this.idleTimer = 0; this.endTimer = 0; this.serveTimeout = 0;
             this.ball.active = false; this.ball.vx = 0; this.ball.vy = 0; this.ball.vz = 0; this.ball.x = 0; this.ball.y = -300; this.ball.z = 0;
-            this.ball.lastHitBy = null; this.ball.bounceCount = 0; this.ball.trail = []; this.lastHitter = null; this.aiRecalcCounter = 0;
+            this.ball.lastHitBy = null; this.ball.bounceCount = 0; this.ball.trail = []; this.lastHitter = null; this.aiRecalcCounter = 0; this.aiCorrected = false; this.aiWait = 0; this.p2.targetX = 0; this.p2.targetY = -200;
         },
 
         safeCircle: function(ctx, x, y, r, color) { if (Number.isFinite(x) && Number.isFinite(y) && Number.isFinite(r) && r > 0.1) { ctx.fillStyle = color; ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI*2); ctx.fill(); } },
@@ -600,12 +749,17 @@
 
         renderModeSelect: function(ctx, w, h) {
             ctx.fillStyle = "rgba(10, 20, 30, 0.85)"; ctx.fillRect(0, 0, w, h);
-            ctx.fillStyle = "white"; ctx.textAlign = "center"; ctx.font = "bold " + Math.min(42,Math.max(22,w*.075)) + "px 'Russo One'"; ctx.fillText("PING PONG • ARENA", w/2, h * 0.15,Math.max(150,w-26));
-            ctx.fillStyle = "#e67e22"; ctx.fillRect(w/2 - Math.min(160,(w-28)/2), h * 0.25, Math.min(320,w-28), 50); ctx.fillStyle = "#d35400"; ctx.fillRect(w/2 - Math.min(160,(w-28)/2), h * 0.40, Math.min(320,w-28), 50);
-            ctx.fillStyle = "#2ecc71"; ctx.fillRect(w/2 - Math.min(160,(w-28)/2), h * 0.55, Math.min(320,w-28), 50); ctx.fillStyle = "#27ae60"; ctx.fillRect(w/2 - Math.min(160,(w-28)/2), h * 0.70, Math.min(320,w-28), 50);
+            ctx.fillStyle = "white"; ctx.textAlign = "center"; ctx.font = "bold " + Math.min(42,Math.max(22,w*.075)) + "px 'Russo One'"; ctx.fillText("PING PONG • ARENA", w/2, h * 0.13,Math.max(150,w-26));
+            const rows = [0.22, 0.36, 0.50, 0.64, 0.78];
+            const colors = ["#e67e22", "#d35400", "#2ecc71", "#27ae60", "#2471a3"];
+            const labels = ["OFFLINE (CÂMERA)", "OFFLINE (DEDO)", "ONLINE (CÂMERA)", "ONLINE (DEDO)",
+                document.fullscreenElement ? "⛶ SAIR DA TELA CHEIA" : "⛶ TELA CHEIA"];
+            const bw = Math.min(320, w - 28);
+            rows.forEach((row, i) => { ctx.fillStyle = colors[i]; ctx.fillRect(w/2 - bw/2, h * row, bw, 50); });
             ctx.fillStyle = "white"; ctx.font = "bold " + Math.min(18,Math.max(12,w*.034)) + "px 'Russo One'";
-            ctx.fillText("OFFLINE (CÂMERA)", w/2, h * 0.25 + 32); ctx.fillText("OFFLINE (DEDO)", w/2, h * 0.40 + 32);
-            ctx.fillText("ONLINE (CÂMERA)", w/2, h * 0.55 + 32); ctx.fillText("ONLINE (DEDO)", w/2, h * 0.70 + 32);
+            labels.forEach((label, i) => ctx.fillText(label, w/2, h * rows[i] + 32, bw - 12));
+            ctx.fillStyle = "#c8ddeb"; ctx.font = "bold " + Math.min(14,Math.max(11,w*.03)) + "px Arial";
+            ctx.fillText("Arraste para mover a raquete • toque para sacar", w/2, Math.min(h - 14, h * 0.78 + 76), Math.max(150, w - 26));
         },
 
         renderLobby: function(ctx, w, h) {
@@ -625,7 +779,7 @@
 
         renderScene: function(ctx, w, h) {
             this.drawEnvironment(ctx, w, h);
-            if (this.state === 'RALLY' && this.rallyCount > 2) { ctx.fillStyle = "rgba(255, 255, 255, 0.05)"; ctx.font = "bold 200px sans-serif"; ctx.textAlign = "center"; ctx.fillText(this.rallyCount, w/2, h/2 + 70); }
+            if (this.state === 'RALLY' && this.rallyCount > 2) { ctx.fillStyle = "rgba(255, 255, 255, 0.04)"; ctx.font = "bold " + Math.min(130, w*.34) + "px sans-serif"; ctx.textAlign = "center"; ctx.fillText(this.rallyCount, w/2, h/2 + 44); }
             this.drawTable(ctx, w, h); this.drawPaddle(ctx, this.p2, false, w, h); this.drawBall(ctx, w, h);
             if (!this.state.startsWith('CALIB')) { ctx.globalAlpha = 0.6; this.drawPlayerArm(ctx, w, h); ctx.globalAlpha = 1.0; this.drawPaddle(ctx, this.p1, true, w, h); }
             this.drawParticles(ctx, w, h);
@@ -714,24 +868,72 @@
         },
 
         renderHUD: function(ctx, w, h) {
-            if(['IDLE','SERVE','RALLY'].includes(this.state)){ctx.save();ctx.textAlign='center';ctx.fillStyle='#e6f3ff';ctx.font='bold 12px Arial';ctx.fillText(this.score.p1>=10&&this.score.p2>=10?'EMPATE · SAQUE ALTERNADO':this.server==='p1'?'SEU SAQUE':'SAQUE DO ADVERSÁRIO',w/2,Math.max(104,h*.18),w*.8);ctx.restore();}
-            // Both scores share a reserved corner, clear of settings, home and
-            // pause. The old opposite corners sat underneath the console HUD.
-            ctx.save();ctx.fillStyle='rgba(9,25,42,.86)';ctx.fillRect(8,8,116,60);
-            ctx.textAlign='center';ctx.fillStyle='#c8ddeb';ctx.font='bold 9px Arial';
-            ctx.fillText('VOCÊ',36,24,48);ctx.fillText(this.isOnline?'RIVAL':'CPU',96,24,48);
-            ctx.fillStyle='white';ctx.font="bold 30px 'Russo One'";
-            ctx.fillText(this.score.p1,36,57,48);ctx.fillText(this.score.p2,96,57,48);ctx.restore();
-            
+            // Serve hint only while serving (it used to stay on during the
+            // rally), on a readable pill under the top overlays.
+            if (['IDLE','SERVE'].includes(this.state)) {
+                const label = this.score.p1>=10&&this.score.p2>=10 ? 'EMPATE · SAQUE ALTERNADO'
+                    : this.server==='p1' ? (this.useMouse ? 'SEU SAQUE · TOQUE PARA SACAR' : 'SEU SAQUE')
+                    : 'SAQUE DO ADVERSÁRIO';
+                ctx.save(); ctx.textAlign='center'; ctx.font='bold 13px Arial';
+                const tw = Math.min(w*.86, ctx.measureText(label).width + 28);
+                const ty = Math.max(124, Math.min(172, h*.19));
+                ctx.fillStyle='rgba(9,25,42,.82)';
+                ctx.beginPath(); ctx.roundRect(w/2 - tw/2, ty - 17, tw, 26, 13); ctx.fill();
+                ctx.fillStyle='#e6f3ff'; ctx.fillText(label, w/2, ty, tw - 12);
+                ctx.restore();
+            }
+            // Scoreboard: reserved top-left corner, clear of settings, home
+            // and pause, big enough to read at a glance, with a serve dot.
+            const boxW = Math.min(156, Math.max(124, w*.4)), boxH = 68;
+            ctx.save();
+            ctx.fillStyle='rgba(9,25,42,.88)';
+            ctx.beginPath(); ctx.roundRect(8, 8, boxW, boxH, 14); ctx.fill();
+            ctx.strokeStyle='rgba(140,200,235,.45)'; ctx.lineWidth=1.5; ctx.stroke();
+            ctx.strokeStyle='rgba(255,255,255,.18)'; ctx.lineWidth=1;
+            ctx.beginPath(); ctx.moveTo(8 + boxW/2, 16); ctx.lineTo(8 + boxW/2, 8 + boxH - 8); ctx.stroke();
+            ctx.textAlign='center';
+            ctx.fillStyle='#c8ddeb'; ctx.font='bold 12px Arial';
+            ctx.fillText('VOCÊ', 8 + boxW*.25, 30, boxW/2 - 8);
+            ctx.fillText(this.isOnline?'RIVAL':'CPU', 8 + boxW*.75, 30, boxW/2 - 8);
+            ctx.fillStyle='white'; ctx.font="bold 34px 'Russo One'";
+            ctx.fillText(this.score.p1, 8 + boxW*.25, 64, boxW/2 - 8);
+            ctx.fillText(this.score.p2, 8 + boxW*.75, 64, boxW/2 - 8);
+            ctx.fillStyle='#f1c40f';
+            ctx.beginPath(); ctx.arc(8 + boxW*(this.server==='p1'?.25:.75), 15, 3.5, 0, Math.PI*2); ctx.fill();
+            ctx.restore();
+
+            // Single message slot: fixed position, readable size, gentle pop
+            // in and fade out, on a dark pill. Never stacks.
             if (this.msgs && this.msgs.length > 0) {
-                for (let i = this.msgs.length - 1; i >= 0; i--) {
-                    let m = this.msgs[i]; m.y -= 2; m.a -= 0.02; m.s += 0.02;
-                    if (m.a <= 0) { this.msgs.splice(i, 1); continue; }
-                    ctx.save(); ctx.translate(w/2, m.y); ctx.scale(m.s, m.s); ctx.globalAlpha = Math.min(1, m.a);
-                    ctx.fillStyle = m.c; ctx.font = "bold " + Math.min(45,Math.max(19,w*.073)) + "px 'Russo One'"; ctx.shadowColor = "black"; ctx.shadowBlur = 10;
-                    ctx.fillText(m.t, 0, 0,Math.max(120,w*.82)); ctx.restore();
+                const m = this.msgs[0];
+                m.age++;
+                if (m.age >= m.life) this.msgs = [];
+                else {
+                    const fadeIn = Math.min(1, m.age / 6);
+                    const fadeOut = Math.min(1, (m.life - m.age) / 14);
+                    const pop = 1 + 0.12 * Math.max(0, 1 - m.age / 8);
+                    ctx.save();
+                    ctx.globalAlpha = Math.min(fadeIn, fadeOut);
+                    ctx.translate(w/2, h*0.30); ctx.scale(pop, pop);
+                    ctx.textAlign='center';
+                    ctx.font = "bold " + Math.min(40, Math.max(20, w*.085)) + "px 'Russo One'";
+                    const tw = Math.min(w*.88, ctx.measureText(m.t).width + 36);
+                    ctx.fillStyle='rgba(7,18,32,.78)';
+                    ctx.beginPath(); ctx.roundRect(-tw/2, -34, tw, 52, 16); ctx.fill();
+                    ctx.fillStyle = m.c; ctx.shadowColor = "black"; ctx.shadowBlur = 6;
+                    ctx.fillText(m.t, 0, 6, tw - 20);
+                    ctx.restore();
                 }
             }
+
+            // Visible fullscreen button, bottom-right corner.
+            ctx.save();
+            ctx.fillStyle='rgba(9,25,42,.85)';
+            ctx.beginPath(); ctx.arc(w - 31, h - 31, 24, 0, Math.PI*2); ctx.fill();
+            ctx.strokeStyle='rgba(140,200,235,.6)'; ctx.lineWidth=1.5; ctx.stroke();
+            ctx.fillStyle='#e6f3ff'; ctx.textAlign='center'; ctx.font='bold 20px Arial';
+            ctx.fillText('⛶', w - 31, h - 24);
+            ctx.restore();
         },
 
         renderCalibration: function(ctx, w, h) {
